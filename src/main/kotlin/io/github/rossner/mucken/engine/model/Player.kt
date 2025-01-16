@@ -2,11 +2,11 @@ package io.github.rossner.mucken.engine.model
 
 data class Player(
     val playerIndex: PlayerIndex,
-    val cards: List<Card>
+    val cards: MutableList<Card>
 ) {
     val teamIndex: TeamIndex
         get() {
-            return if(playerIndex.value / 2 == 0) TeamIndex.M else TeamIndex.D
+            return if(playerIndex.value % 2 == 0) TeamIndex.M else TeamIndex.D
         }
 
     override fun equals(other: Any?): Boolean {
@@ -26,6 +26,14 @@ data class Player(
         result = 31 * result + teamIndex.hashCode()
         return result
     }
+
+    fun consolePrint(): String {
+        val sb = StringBuilder()
+        sb.append("## Player: $playerIndex -- Team $teamIndex")
+        sb.append(System.lineSeparator())
+        sb.append(cards.joinToString { it.consolePrint() })
+        return sb.toString()
+    }
 }
 
 enum class PlayerIndex(val value: Int) {
@@ -35,3 +43,5 @@ enum class PlayerIndex(val value: Int) {
 enum class TeamIndex {
     M, D
 }
+
+

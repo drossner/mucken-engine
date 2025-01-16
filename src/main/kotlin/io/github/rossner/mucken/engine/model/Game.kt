@@ -4,10 +4,35 @@ data class Game(
     val player: Set<Player>,
     val board: Board,
     val scoreStacks: Map<TeamIndex, ScoreStack>,
-    val state: State,
-    val gameType: GameType,
+    var state: State,
+    var gameType: GameType,
     val gameTypeCalls: List<Pair<Player, GameType>>,
-    val activePlayer: Player
+    var activePlayer: Player
 ) {
-    fun stateStransition(state: State) = this.copy(state = state)
+
+    fun calculateScore(): Map<TeamIndex, Int> {
+        val rc = mutableMapOf<TeamIndex, Int>()
+        scoreStacks.forEach { (index, value) ->
+            rc[index] = value.cards.sumOf { it.value.points }
+        }
+        return rc
+    }
+
+    fun consolePrint(): String {
+        val sb = StringBuilder()
+        sb.append("====================== GAME PRINT =========================")
+        sb.append(System.lineSeparator())
+        sb.append(player.joinToString(separator = System.lineSeparator()) { it.consolePrint() })
+        sb.append(System.lineSeparator())
+        sb.append(System.lineSeparator())
+        sb.append("##### Board")
+        sb.append(System.lineSeparator())
+        sb.append("Next Player: ${activePlayer.playerIndex}")
+        sb.append(System.lineSeparator())
+        sb.append(board.cards.joinToString { it.first.consolePrint() })
+        sb.append(System.lineSeparator())
+        sb.append("======================")
+        return sb.toString()
+    }
+
 }

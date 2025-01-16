@@ -2,5 +2,5 @@ package io.github.rossner.mucken.engine.model
 
 data class ScoreStack(
     val teamIndex: TeamIndex,
-    val cards: List<Card>
+    val cards: MutableList<Card>
 )

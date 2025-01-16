@@ -15,8 +15,9 @@ fun initGame(): Game {
     deck.shuffle() //inline shuffle
 
     val players = mutableSetOf<Player>()
+    val cardsPerPlayer = deck.size / PlayerIndex.entries.size
     PlayerIndex.entries.forEach { playerIndex ->
-        players.add(Player(playerIndex, deck.slice(playerIndex.value until playerIndex.value + deck.size / PlayerIndex.entries.size)))
+        players.add(Player(playerIndex, deck.slice(playerIndex.value * cardsPerPlayer  until playerIndex.value * cardsPerPlayer + cardsPerPlayer).toMutableList()))
     }
 
     return Game(
