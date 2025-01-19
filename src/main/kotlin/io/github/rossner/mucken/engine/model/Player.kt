@@ -34,6 +34,8 @@ data class Player(
         sb.append(cards.joinToString { it.consolePrint() })
         return sb.toString()
     }
+
+    fun normalizedHand() = cards.sorted()
 }
 
 enum class PlayerIndex(val value: Int) {

@@ -3,9 +3,13 @@ package io.github.rossner.mucken.engine.model
 data class Card(
     val color: Color,
     val value: Value
-) {
+) : Comparable<Card> {
     fun consolePrint(): String {
         return "${color.commonName} ${value.commonName}"
+    }
+
+    override fun compareTo(other: Card): Int {
+        return compareBy<Card>({ it.value }, { it.color }).compare(this, other)
     }
 }
 
