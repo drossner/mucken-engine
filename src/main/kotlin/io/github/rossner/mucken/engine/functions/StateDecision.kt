@@ -12,7 +12,7 @@ fun step(game: Game, stateTransfer: StateTransfer): Pair<Game, List<StateTransfe
         is StateTransfer.InitTransfer -> {
             if(game.state != State.INIT) throw InvalidStateTransfer()
             val outputTransfers = game.player.map { StateTransfer.CardTransfer(it.playerIndex, it.cards, TransferType.OUTPUT) }.toList()
-            game.state = State.GAME_CALL;
+            game.state = State.GAME_CALL
             val promptTansfer = StateTransfer.PromptTransfer(game.activePlayer.playerIndex, game.state)
             Pair(game, outputTransfers + promptTansfer)
         }
@@ -29,7 +29,7 @@ fun step(game: Game, stateTransfer: StateTransfer): Pair<Game, List<StateTransfe
             game.activePlayer.cards.remove(stateTransfer.cards.first())                                                   //remove card from player
 
             if(game.board.cards.size == game.player.size) {                                                               //all cards are on board
-                // iterate the cards on board an track ownership, depending on game type
+                // iterate the cards on board and track ownership, depending on game type
                 val firstCard = game.board.cards.removeFirst()   // "remove" from board, as first card is special case in following loop
                 var currentOwner = firstCard.second
                 val isTrumpfPlay = isCardTrumpf(firstCard.first, game.gameType)

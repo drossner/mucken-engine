@@ -30,24 +30,24 @@ fun main() {
         val jobs = List(numThreads) {
             launch(Dispatchers.Default) {
                 for (i in 1..gamesPerThread) {
-                    var game = initGame()
+                    var game = initGame(true)
                     val hands = mapOf(*game.player.map { it.playerIndex to it.normalizedHand() }.toTypedArray())
                     game = runGame(game)
-                    if (game.calculateScore()[TeamIndex.M]!! > 60) {
+                    val mScore = game.calculateScore()[TeamIndex.M]!!
+                    if (mScore > 60) {
                         victoryCounter.merge(TeamIndex.M, 1, Int::plus)
                         handRatingPositive.merge(hands[PlayerIndex.A]!!, 1, Int::plus)
                         handRatingPositive.merge(hands[PlayerIndex.C]!!, 1, Int::plus)
                         //negative
                         handRatingNegative.merge(hands[PlayerIndex.B]!!, 1, Int::plus)
                         handRatingNegative.merge(hands[PlayerIndex.D]!!, 1, Int::plus)
-                    } else {
+                    } else if(mScore < 60) {
                         victoryCounter.merge(TeamIndex.D, 1, Int::plus)
                         handRatingPositive.merge(hands[PlayerIndex.B]!!, 1, Int::plus)
                         handRatingPositive.merge(hands[PlayerIndex.D]!!, 1, Int::plus)
                         //negative
                         handRatingNegative.merge(hands[PlayerIndex.A]!!, 1, Int::plus)
                         handRatingNegative.merge(hands[PlayerIndex.C]!!, 1, Int::plus)
-
                     }
                 }
             }
@@ -69,9 +69,7 @@ fun main() {
     println("############ Counter ###########")
     println("Wins per Team")
     println(victoryCounter)
-    // Erkenntnis: Bei zufälliger Spielweise (Muck) gewinnt das Team D (spielt nicht die Eröffnung) mit ca. 52.1%
-    // Erkenntnis: Spielt Team M mit dem WennmaKoSollmaDoAgent gegen den Zufall, sinkt die Quote von Team D auf ca. 50.2%
-    // Note, there are 134_596 unique hands
+    println("Win Ratio for M over D: ${1.0 * victoryCounter[TeamIndex.M]!! / (victoryCounter[TeamIndex.D]!! + victoryCounter[TeamIndex.M]!!) * 100}%")
     println("Best 5 Hands")
     winRatios.entries.sortedByDescending { it.value }.subList(0, 5).forEach { println("${it.key}: ${it.value}") }
     println("Worst 5 Hands")
@@ -82,7 +80,8 @@ fun main() {
 }
 
 fun runGame(game: Game): Game {
-    var stepData = step(game, StateTransfer.InitTransfer) //this creates output for players
+    //var stepData
+    step(game, StateTransfer.InitTransfer) //this creates output for players
 
     // dummy init to mucken
     game.gameType = GameType.MUCK

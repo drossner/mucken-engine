@@ -3,7 +3,7 @@ package io.github.rossner.mucken.engine.functions
 import io.github.rossner.mucken.engine.model.*
 
 
-fun initGame(): Game {
+fun initGame(randStart: Boolean = false): Game {
     // create all cards first
 
     val deck = mutableListOf<Card>()
@@ -20,6 +20,12 @@ fun initGame(): Game {
         players.add(Player(playerIndex, deck.slice(playerIndex.value * cardsPerPlayer  until playerIndex.value * cardsPerPlayer + cardsPerPlayer).toMutableList()))
     }
 
+    val startPlayer = if(randStart) {
+        PlayerIndex.entries.shuffled().first()
+    } else {
+        PlayerIndex.A
+    }
+
     return Game(
         players,
         Board(mutableListOf()),
@@ -30,6 +36,6 @@ fun initGame(): Game {
         State.INIT,
         GameType.OFFEN,
         mutableListOf(),
-        players.find { player -> player.playerIndex == PlayerIndex.A }!!
+        players.find { player -> player.playerIndex == startPlayer }!!
     )
 }

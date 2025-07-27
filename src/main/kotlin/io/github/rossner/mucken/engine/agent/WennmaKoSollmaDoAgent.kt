@@ -1,14 +1,17 @@
 package io.github.rossner.mucken.engine.agent
 
-import io.github.rossner.mucken.engine.model.Game
-import io.github.rossner.mucken.engine.model.Player
-import io.github.rossner.mucken.engine.model.StateTransfer
-import io.github.rossner.mucken.engine.model.TransferType
+import io.github.rossner.mucken.engine.model.*
 import io.github.rossner.mucken.engine.util.isCardTrumpf
 
 class WennmaKoSollmaDoAgent(player: Player, game: Game) : BaseAgent(player, game) {
 
-    val worthItThreshold = 12 // best guess
+    private val worthItThreshold = 16 // best guess
+    private val gameTypeTrumpfThresholdMap = mapOf(
+        GameType.MUCK to Value.UNTER.trumpfStrength * 10 + Color.EICHEL.stength,
+        GameType.PFLICHT_MUCK to Value.OBER.trumpfStrength * 10 + Color.SCHELLEN.stength,
+        GameType.WENZ to Value.UNTER.trumpfStrength * 10 + Color.GRUEN.stength,
+        GameType.GEIER to Value.OBER.trumpfStrength * 10 + Color.GRUEN.stength,
+    )
 
     override fun doMove(): StateTransfer.CardTransfer {
         val boardValue = game.board.cards.sumOf { it.first.value.points }
@@ -29,15 +32,25 @@ class WennmaKoSollmaDoAgent(player: Player, game: Game) : BaseAgent(player, game
             val trumpfs = player.cards.filter { isCardTrumpf(it, game.gameType) }.sortedByDescending { it.value.trumpfStrength }
 
             if(trumpfPlay){
-                if(trumpfs.isNotEmpty() && trumpfs.first().value.trumpfStrength > game.board.cards.maxBy { it.first.value.trumpfStrength }.first.value.trumpfStrength) {
-                    StateTransfer.CardTransfer(player.playerIndex, listOf(trumpfs.first()), TransferType.INPUT)
+                val highestCard = game.board.cards.maxBy { it.first.value.trumpfStrength }
+                if(trumpfs.isNotEmpty()) {
+                    val trumpfStrength = trumpfs.first().let { it.value.trumpfStrength * 10 + it.color.stength }
+                    if(
+                        highestCard.second.teamIndex != player.teamIndex &&
+                        trumpfs.first().value.trumpfStrength > highestCard.first.value.trumpfStrength &&
+                        trumpfStrength >= gameTypeTrumpfThresholdMap[game.gameType]!!) {
+                        StateTransfer.CardTransfer(player.playerIndex, listOf(trumpfs.first()), TransferType.INPUT)
+                    } else {
+                        StateTransfer.CardTransfer(player.playerIndex, listOf(trumpfs.last()), TransferType.INPUT)
+                    }
                 } else {
                     randomCard
                 }
             } else {
                 val colors = player.cards.filter { it.color == color }.sortedByDescending { it.value.stength }
+                val highestCard = game.board.cards.maxBy { it.first.value.stength }
                 if(colors.isNotEmpty()) {
-                    if(colors.first().value.stength > game.board.cards.maxBy { it.first.value.stength }.first.value.stength) {
+                    if(highestCard.second.teamIndex != player.teamIndex && colors.first().value.stength > highestCard.first.value.stength) {
                         StateTransfer.CardTransfer(player.playerIndex, listOf(colors.first()), TransferType.INPUT)
                     } else {
                         StateTransfer.CardTransfer(player.playerIndex, listOf(colors.last()), TransferType.INPUT)
