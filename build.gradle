@@ -1,5 +1,10 @@
 plugins {
     id 'org.jetbrains.kotlin.jvm' version '2.0.21'
+    id 'application'
+}
+
+application {
+    mainClass = 'io.github.rossner.mucken.engine.agent.rl.TrainAndEvaluateKt'
 }
 
 group = 'io.github.rossner.mucken'
