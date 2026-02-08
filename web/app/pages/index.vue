@@ -1,6 +1,9 @@
 <template>
   <div class="landing">
-    <h1>MUCKEN</h1>
+    <div style="position: relative; display: inline-block;">
+      <h1>MUCKEN</h1>
+      <span class="alpha-badge">alpha</span>
+    </div>
     <p class="subtitle">Kartenspiel</p>
 
     <div class="actions">

@@ -137,7 +137,7 @@ body {
 
 /* Face card styling */
 .playing-card.is-face-card {
-  border-width: 2.5px;
+  border-width: 2px;
 }
 .playing-card.is-face-card .card-center {
   background: radial-gradient(ellipse at center, rgba(201,168,76,0.12) 0%, transparent 70%);
@@ -225,6 +225,20 @@ body {
   color: var(--accent);
   letter-spacing: 2px;
 }
+.alpha-badge {
+  position: absolute;
+  top: 0.2rem;
+  right: -3rem;
+  font-size: 0.6rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--accent);
+  border: 1px solid rgba(201,168,76,0.4);
+  border-radius: 4px;
+  padding: 0.1rem 0.35rem;
+  opacity: 0.7;
+}
 .landing .subtitle {
   font-size: 1.1rem;
   opacity: 0.7;
@@ -269,11 +283,14 @@ body {
   height: 115px;
   border: 2px dashed rgba(255,255,255,0.12);
   border-radius: 8px;
+  display: flex;
 }
 .player-label {
   font-size: 0.7rem;
   opacity: 0.7;
-  min-height: 1em;
+  display: block;
+  line-height: 1.4;
+  height: 1em;
 }
 
 /* Hand */
