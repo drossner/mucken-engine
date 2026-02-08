@@ -4,7 +4,7 @@
 #
 
 app = 'mucken'
-primary_region = 'fra'
+primary_region = 'ams'
 
 [build]
 
@@ -25,5 +25,5 @@ primary_region = 'fra'
 
 [[vm]]
   size = 'shared-cpu-1x'
-  memory = '256mb'
+  memory = '512mb'
   count = 1
