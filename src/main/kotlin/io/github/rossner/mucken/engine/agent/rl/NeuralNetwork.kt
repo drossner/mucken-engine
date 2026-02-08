@@ -1,18 +1,21 @@
 package io.github.rossner.mucken.engine.agent.rl
 
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.File
 import kotlin.random.Random
 
 /**
  * Simple 2-hidden-layer neural network for policy learning.
  *
  * Architecture:
- *   Input (145) → Hidden1 (128) → ReLU → Hidden2 (64) → ReLU → Output (24)
+ *   Input (243) → Hidden1 (192) → ReLU → Hidden2 (96) → ReLU → Output (24)
  *
  * The output layer produces raw scores (logits) for each of the 24 possible cards.
  * These are converted to probabilities via softmax when selecting an action.
  */
 class NeuralNetwork(
-    private val inputSize: Int = FeatureEncoder.FEATURE_SIZE,  // 145
+    private val inputSize: Int = FeatureEncoder.FEATURE_SIZE,  // 243
     private val hidden1Size: Int = 128, // 128
     private val hidden2Size: Int = 64, // 64
     private val outputSize: Int = FeatureEncoder.NUM_CARDS,    // 24
@@ -312,4 +315,87 @@ class NeuralNetwork(
     }
 
     private fun fmt(d: Double): String = String.format("%.4f", d)
+
+    /**
+     * Save network weights, biases, and Adam optimizer state to a binary file.
+     * Format: architecture sizes → weights/biases → Adam m/v/t
+     */
+    fun save(path: String) {
+        DataOutputStream(File(path).outputStream().buffered()).use { out ->
+            // Architecture (for validation on load)
+            out.writeInt(inputSize)
+            out.writeInt(hidden1Size)
+            out.writeInt(hidden2Size)
+            out.writeInt(outputSize)
+
+            // Weights and biases
+            writeMatrix(out, weights1)
+            writeVector(out, biases1)
+            writeMatrix(out, weights2)
+            writeVector(out, biases2)
+            writeMatrix(out, weights3)
+            writeVector(out, biases3)
+
+            // Adam state
+            writeMatrix(out, mW1); writeMatrix(out, vW1)
+            writeVector(out, mB1); writeVector(out, vB1)
+            writeMatrix(out, mW2); writeMatrix(out, vW2)
+            writeVector(out, mB2); writeVector(out, vB2)
+            writeMatrix(out, mW3); writeMatrix(out, vW3)
+            writeVector(out, mB3); writeVector(out, vB3)
+            out.writeInt(adamT)
+        }
+        println("Network saved to $path (${File(path).length() / 1024} KB)")
+    }
+
+    /**
+     * Load network weights, biases, and Adam optimizer state from a binary file.
+     * Architecture must match.
+     */
+    fun load(path: String) {
+        DataInputStream(File(path).inputStream().buffered()).use { inp ->
+            val loadedInput = inp.readInt()
+            val loadedH1 = inp.readInt()
+            val loadedH2 = inp.readInt()
+            val loadedOutput = inp.readInt()
+
+            require(loadedInput == inputSize && loadedH1 == hidden1Size &&
+                    loadedH2 == hidden2Size && loadedOutput == outputSize) {
+                "Architecture mismatch: file has ($loadedInput→$loadedH1→$loadedH2→$loadedOutput), " +
+                        "expected ($inputSize→$hidden1Size→$hidden2Size→$outputSize)"
+            }
+
+            readMatrix(inp, weights1)
+            readVector(inp, biases1)
+            readMatrix(inp, weights2)
+            readVector(inp, biases2)
+            readMatrix(inp, weights3)
+            readVector(inp, biases3)
+
+            readMatrix(inp, mW1); readMatrix(inp, vW1)
+            readVector(inp, mB1); readVector(inp, vB1)
+            readMatrix(inp, mW2); readMatrix(inp, vW2)
+            readVector(inp, mB2); readVector(inp, vB2)
+            readMatrix(inp, mW3); readMatrix(inp, vW3)
+            readVector(inp, mB3); readVector(inp, vB3)
+            adamT = inp.readInt()
+        }
+        println("Network loaded from $path (Adam t=$adamT)")
+    }
+
+    private fun writeMatrix(out: DataOutputStream, m: Array<DoubleArray>) {
+        for (row in m) for (v in row) out.writeDouble(v)
+    }
+
+    private fun writeVector(out: DataOutputStream, v: DoubleArray) {
+        for (d in v) out.writeDouble(d)
+    }
+
+    private fun readMatrix(inp: DataInputStream, m: Array<DoubleArray>) {
+        for (row in m) for (j in row.indices) row[j] = inp.readDouble()
+    }
+
+    private fun readVector(inp: DataInputStream, v: DoubleArray) {
+        for (i in v.indices) v[i] = inp.readDouble()
+    }
 }

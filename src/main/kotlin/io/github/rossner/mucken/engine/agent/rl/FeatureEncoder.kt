@@ -2,12 +2,13 @@ package io.github.rossner.mucken.engine.agent.rl
 
 import io.github.rossner.mucken.engine.model.Card
 import io.github.rossner.mucken.engine.model.Color
+import io.github.rossner.mucken.engine.model.PlayerIndex
 import io.github.rossner.mucken.engine.model.Value
 
 /**
  * Converts an Observation into a fixed-size feature vector for the neural network.
  *
- * Encoding (145 features total):
+ * Encoding (243 features total):
  * - 24 for "my hand" (1.0 if I have this card)
  * - 24 for "first card on board" (defines trumpf/color play rules)
  * - 24 for "my team's cards on board" (all cards played by me or teammate)
@@ -15,11 +16,17 @@ import io.github.rossner.mucken.engine.model.Value
  * - 24 for "my team's score stack" (cards my team has won)
  * - 24 for "opponent's score stack" (cards opponent has won)
  * - 1  for "first card played by my team" (1.0=yes, 0.0=no, 0.5=board empty)
+ * - 24 for "cards played by me" (all rounds)
+ * - 24 for "cards played by my partner" (all rounds)
+ * - 24 for "cards played by opponent next" (playerIndex+1 mod 4)
+ * - 24 for "cards played by opponent prev" (playerIndex+3 mod 4)
+ * - 1  for "my team score / 120" (normalized)
+ * - 1  for "opponent team score / 120" (normalized)
  */
 object FeatureEncoder {
 
     const val NUM_CARDS = 24  // 4 colors × 6 values
-    const val FEATURE_SIZE = NUM_CARDS * 6 + 1  // 145 features
+    const val FEATURE_SIZE = NUM_CARDS * 10 + 3  // 243 features
 
     /**
      * Convert a card to its unique index (0-23).
@@ -44,7 +51,7 @@ object FeatureEncoder {
     fun encode(observation: Observation): DoubleArray {
         val features = DoubleArray(FEATURE_SIZE)
 
-        // Channel offsets
+        // Channel offsets (existing)
         val handOffset = 0
         val firstCardOffset = NUM_CARDS
         val myTeamBoardOffset = NUM_CARDS * 2
@@ -52,6 +59,14 @@ object FeatureEncoder {
         val myScoreOffset = NUM_CARDS * 4
         val oppScoreOffset = NUM_CARDS * 5
         val firstCardTeamOffset = NUM_CARDS * 6  // single value at index 144
+
+        // Channel offsets (new)
+        val myPlayedOffset = NUM_CARDS * 6 + 1       // 145
+        val partnerPlayedOffset = NUM_CARDS * 7 + 1  // 169
+        val oppNextPlayedOffset = NUM_CARDS * 8 + 1  // 193
+        val oppPrevPlayedOffset = NUM_CARDS * 9 + 1  // 217
+        val myTeamScoreOffset = NUM_CARDS * 10 + 1   // 241
+        val oppTeamScoreOffset = NUM_CARDS * 10 + 2  // 242
 
         // 1. Encode my hand
         for (card in observation.myHand) {
@@ -98,6 +113,30 @@ object FeatureEncoder {
             features[oppScoreOffset + cardToIndex(card)] = 1.0
         }
 
+        // 8-11. Encode per-player play history (relative positions)
+        val myIndex = observation.myPlayerIndex.value
+        val partnerIndex = (myIndex + 2) % 4
+        val oppNextIndex = (myIndex + 1) % 4
+        val oppPrevIndex = (myIndex + 3) % 4
+
+        val offsets = mapOf(
+            PlayerIndex.entries[myIndex] to myPlayedOffset,
+            PlayerIndex.entries[partnerIndex] to partnerPlayedOffset,
+            PlayerIndex.entries[oppNextIndex] to oppNextPlayedOffset,
+            PlayerIndex.entries[oppPrevIndex] to oppPrevPlayedOffset
+        )
+
+        for ((playerIndex, offset) in offsets) {
+            val cards = observation.playedCardsByPlayer[playerIndex] ?: emptyList()
+            for (card in cards) {
+                features[offset + cardToIndex(card)] = 1.0
+            }
+        }
+
+        // 12-13. Encode team scores (normalized by total points = 120)
+        features[myTeamScoreOffset] = observation.myTeamScore / 120.0
+        features[oppTeamScoreOffset] = observation.opponentTeamScore / 120.0
+
         return features
     }
 
@@ -113,8 +152,8 @@ object FeatureEncoder {
             "First Card",
             "My Team Board",
             "Opp Team Board",
-            "My Team Score",
-            "Opp Team Score"
+            "My Team Score Stack",
+            "Opp Team Score Stack"
         )
 
         for (channel in 0 until 6) {
@@ -134,6 +173,20 @@ object FeatureEncoder {
             else -> "board empty"
         }
         sb.appendLine("  First card played by: $firstCardTeamStr")
+
+        val playedChannelNames = listOf("My Played", "Partner Played", "Opp Next Played", "Opp Prev Played")
+        for (channel in 0 until 4) {
+            val offset = NUM_CARDS * (6 + channel) + 1
+            val activeCards = (0 until NUM_CARDS)
+                .filter { features[offset + it] == 1.0 }
+                .map { indexToCard(it) }
+                .joinToString { "${it.color.commonName} ${it.value.commonName}" }
+
+            sb.appendLine("  ${playedChannelNames[channel]}: ${activeCards.ifEmpty { "(none)" }}")
+        }
+
+        sb.appendLine("  My Team Score: ${String.format("%.0f", features[NUM_CARDS * 10 + 1] * 120)}/120")
+        sb.appendLine("  Opp Team Score: ${String.format("%.0f", features[NUM_CARDS * 10 + 2] * 120)}/120")
 
         return sb.toString()
     }

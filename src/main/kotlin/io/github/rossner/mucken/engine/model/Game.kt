@@ -9,6 +9,13 @@ data class Game(
     val gameTypeCalls: List<Pair<Player, GameType>>,
     var activePlayer: Player
 ) {
+    /** Per-player play history: which cards each player has played across all rounds */
+    val playHistory: MutableMap<PlayerIndex, MutableList<Card>> = mutableMapOf(
+        PlayerIndex.A to mutableListOf(),
+        PlayerIndex.B to mutableListOf(),
+        PlayerIndex.C to mutableListOf(),
+        PlayerIndex.D to mutableListOf()
+    )
 
     fun calculateScore(): Map<TeamIndex, Int> {
         val rc = mutableMapOf<TeamIndex, Int>()

@@ -18,7 +18,10 @@ data class Observation(
     val myScoreStack: List<Card>,
     val opponentScoreStack: List<Card>,
     val gameType: GameType,
-    val myPlayerIndex: PlayerIndex
+    val myPlayerIndex: PlayerIndex,
+    val playedCardsByPlayer: Map<PlayerIndex, List<Card>>,
+    val myTeamScore: Int,
+    val opponentTeamScore: Int
 ) {
     /** Which team am I on? */
     val myTeam: TeamIndex
@@ -32,6 +35,7 @@ data class Observation(
         fun fromGame(game: Game, player: Player): Observation {
             val myTeam = player.teamIndex
             val opponentTeam = if (myTeam == TeamIndex.M) TeamIndex.D else TeamIndex.M
+            val scores = game.calculateScore()
 
             return Observation(
                 myHand = player.cards.toList(),  // defensive copy
@@ -39,7 +43,10 @@ data class Observation(
                 myScoreStack = game.scoreStacks[myTeam]?.cards?.toList() ?: emptyList(),
                 opponentScoreStack = game.scoreStacks[opponentTeam]?.cards?.toList() ?: emptyList(),
                 gameType = game.gameType,
-                myPlayerIndex = player.playerIndex
+                myPlayerIndex = player.playerIndex,
+                playedCardsByPlayer = game.playHistory.mapValues { it.value.toList() },
+                myTeamScore = scores[myTeam] ?: 0,
+                opponentTeamScore = scores[opponentTeam] ?: 0
             )
         }
     }
@@ -50,9 +57,14 @@ data class Observation(
         sb.appendLine("=== Observation for Player $myPlayerIndex (Team $myTeam) ===")
         sb.appendLine("My hand: ${myHand.joinToString { "${it.color.commonName} ${it.value.commonName}" }}")
         sb.appendLine("Board (${board.size} cards): ${board.joinToString { "(${it.first.color.commonName} ${it.first.value.commonName} by ${it.second})" }}")
-        sb.appendLine("My team's score stack: ${myScoreStack.size} cards, ${myScoreStack.sumOf { it.value.points }} points")
-        sb.appendLine("Opponent's score stack: ${opponentScoreStack.size} cards, ${opponentScoreStack.sumOf { it.value.points }} points")
+        sb.appendLine("My team's score stack: ${myScoreStack.size} cards, $myTeamScore points")
+        sb.appendLine("Opponent's score stack: ${opponentScoreStack.size} cards, $opponentTeamScore points")
         sb.appendLine("Game type: $gameType")
+        for ((playerIndex, cards) in playedCardsByPlayer) {
+            if (cards.isNotEmpty()) {
+                sb.appendLine("Player $playerIndex played: ${cards.joinToString { "${it.color.commonName} ${it.value.commonName}" }}")
+            }
+        }
         return sb.toString()
     }
 }

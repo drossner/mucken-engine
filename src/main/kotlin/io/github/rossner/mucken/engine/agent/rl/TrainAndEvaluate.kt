@@ -1,5 +1,7 @@
 package io.github.rossner.mucken.engine.agent.rl
 
+import io.github.rossner.mucken.engine.visualization.agent.rl.NetworkVisualizer
+
 /**
  * Main training script.
  *
@@ -9,7 +11,7 @@ package io.github.rossner.mucken.engine.agent.rl
  */
 fun main() {
     val network = NeuralNetwork()
-    val trainer = Trainer(network, learningRate = 0.01, weightDecay = 0.001, diagnosticsEnabled = true)
+    val trainer = Trainer(network, learningRate = 0.001, weightDecay = 0.0001, diagnosticsEnabled = true)
 
     // Baseline: untrained network vs random
     println("=== Baseline (untrained vs random) ===")
@@ -19,8 +21,8 @@ fun main() {
 
     // Training
     println("=== Training (16 workers, 64 games/batch, 70% self-play, 30% vs random) ===")
-    val totalGames = 1_300_000
-    val checkpoints = 200
+    val totalGames = 5_000_000
+    val checkpoints = 1000
     val gamesPerCheckpoint = totalGames / checkpoints
 
     for (checkpoint in 1..checkpoints) {
@@ -36,6 +38,8 @@ fun main() {
         println("  -> Eval vs random: ${String.format("%.1f", winRate * 100)}% win rate")
         println(trainer.lastDiagnostics)
         println()
+        NetworkVisualizer.saveToFile(network)
+        network.save("checkpoints/model_checkpoint_$checkpoint.bin")
     }
 
     // Final evaluation

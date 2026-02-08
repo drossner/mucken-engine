@@ -26,6 +26,7 @@ fun step(game: Game, stateTransfer: StateTransfer): Pair<Game, List<StateTransfe
                 ) throw InvalidStateTransfer()
             // we are fine, this is a valid move!
             game.board.cards.add(Pair(stateTransfer.cards.first(), game.activePlayer))                                    //add card to board
+            game.playHistory[game.activePlayer.playerIndex]!!.add(stateTransfer.cards.first())                            //record in play history
             game.activePlayer.cards.remove(stateTransfer.cards.first())                                                   //remove card from player
 
             if(game.board.cards.size == game.player.size) {                                                               //all cards are on board
