@@ -4,15 +4,19 @@
       <!-- top = teammate (offset +2) -->
       <div class="board-slot board-slot-top">
         <span class="player-label">{{ slotName(2) }}</span>
-        <PlayingCard v-if="slotCard(2)" :card="slotCard(2)!" />
-        <div v-else class="board-slot-empty" />
+        <div class="card-area">
+          <PlayingCard v-if="slotCard(2)" :card="slotCard(2)!" />
+          <div v-else class="board-slot-empty" />
+        </div>
       </div>
 
       <!-- left = next player clockwise (offset +1) -->
       <div class="board-slot board-slot-left">
         <span class="player-label">{{ slotName(1) }}</span>
-        <PlayingCard v-if="slotCard(1)" :card="slotCard(1)!" />
-        <div v-else class="board-slot-empty" />
+        <div class="card-area">
+          <PlayingCard v-if="slotCard(1)" :card="slotCard(1)!" />
+          <div v-else class="board-slot-empty" />
+        </div>
       </div>
 
       <!-- center placeholder -->
@@ -21,14 +25,18 @@
       <!-- right = previous player clockwise (offset +3) -->
       <div class="board-slot board-slot-right">
         <span class="player-label">{{ slotName(3) }}</span>
-        <PlayingCard v-if="slotCard(3)" :card="slotCard(3)!" />
-        <div v-else class="board-slot-empty" />
+        <div class="card-area">
+          <PlayingCard v-if="slotCard(3)" :card="slotCard(3)!" />
+          <div v-else class="board-slot-empty" />
+        </div>
       </div>
 
       <!-- bottom = me (offset +0) -->
       <div class="board-slot board-slot-bottom">
-        <PlayingCard v-if="slotCard(0)" :card="slotCard(0)!" />
-        <div v-else class="board-slot-empty" />
+        <div class="card-area">
+          <PlayingCard v-if="slotCard(0)" :card="slotCard(0)!" />
+          <div v-else class="board-slot-empty" />
+        </div>
         <span class="player-label">{{ slotName(0) }}</span>
       </div>
     </div>

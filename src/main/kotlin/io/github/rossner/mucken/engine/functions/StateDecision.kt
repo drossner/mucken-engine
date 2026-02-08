@@ -33,28 +33,36 @@ fun step(game: Game, stateTransfer: StateTransfer): Pair<Game, List<StateTransfe
                 // iterate the cards on board and track ownership, depending on game type
                 val firstCard = game.board.cards.removeFirst()   // "remove" from board, as first card is special case in following loop
                 var currentOwner = firstCard.second
-                val isTrumpfPlay = isCardTrumpf(firstCard.first, game.gameType)
                 val playedColor = firstCard.first.color
                 var highestValue = firstCard.first.value
+                var currentColor = firstCard.first.color
+                // tracks whether the *current winner's card* is trumpf (not whether the lead was trumpf)
+                var currentWinnerIsTrumpf = isCardTrumpf(firstCard.first, game.gameType)
 
                 game.board.cards.forEach { (card, currPlayer) ->
+                    val cardIsTrumpf = isCardTrumpf(card, game.gameType)
                     when {
-                        // Case 1: Board is trumpf play, card is a stronger trumpf
-                        isTrumpfPlay && isCardTrumpf(card, game.gameType) && (
+                        // Case 1: Current winner holds a trumpf, new card is also trumpf and stronger
+                        currentWinnerIsTrumpf && cardIsTrumpf && (
                                 card.value.trumpfStrength > highestValue.trumpfStrength ||
-                                card.value.trumpfStrength == highestValue.trumpfStrength && card.color.stength > highestValue.stength
+                                card.value.trumpfStrength == highestValue.trumpfStrength && card.color.stength > currentColor.stength
                                 ) -> {
                             highestValue = card.value
+                            currentColor = card.color
                             currentOwner = currPlayer
                         }
-                        // Case 2: Board is color, but a trumpf is played
-                        !isTrumpfPlay && isCardTrumpf(card, game.gameType) -> {
+                        // Case 2: Color play — current winner holds non-trumpf, new card is trumpf
+                        !currentWinnerIsTrumpf && cardIsTrumpf -> {
                             highestValue = card.value
+                            currentColor = card.color
                             currentOwner = currPlayer
+                            currentWinnerIsTrumpf = true
                         }
-                        // Case 3: Board is color, and a stronger card of the played color is played
-                        !isTrumpfPlay && !isCardTrumpf(card, game.gameType) && card.color == playedColor && card.value.stength > highestValue.stength -> {
+                        // Case 3: Color play — neither current winner nor new card is trumpf,
+                        //         new card follows suit and is stronger
+                        !currentWinnerIsTrumpf && !cardIsTrumpf && card.color == playedColor && card.value.stength > highestValue.stength -> {
                             highestValue = card.value
+                            currentColor = card.color
                             currentOwner = currPlayer
                         }
                     }

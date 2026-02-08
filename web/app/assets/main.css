@@ -9,6 +9,8 @@
   --success: #27ae60;
   --card-shadow: 0 2px 8px rgba(0,0,0,0.3);
   --border-radius: 8px;
+  --card-w: 80px;
+  --card-h: 115px;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -21,7 +23,7 @@ body {
 }
 
 .container {
-  max-width: 800px;
+  max-width: 960px;
   margin: 0 auto;
   padding: 1rem;
 }
@@ -66,7 +68,7 @@ body {
 .input::placeholder { color: rgba(255,255,255,0.4); }
 .input:focus { outline: 2px solid var(--accent); border-color: transparent; }
 
-/* Cards */
+/* Panel */
 .panel {
   background: rgba(255,255,255,0.08);
   border: 1px solid rgba(255,255,255,0.12);
@@ -76,8 +78,8 @@ body {
 
 /* Game card styling */
 .playing-card {
-  width: 80px;
-  height: 115px;
+  width: var(--card-w);
+  height: var(--card-h);
   background: var(--bg-card);
   border-radius: 8px;
   display: flex;
@@ -268,7 +270,6 @@ body {
     "left center right"
     ". bottom .";
   grid-template-columns: 1fr auto 1fr;
-  grid-template-rows: auto auto auto;
   gap: 0.5rem;
   align-items: center;
   justify-items: center;
@@ -278,19 +279,23 @@ body {
 .board-slot-right  { grid-area: right;  display: flex; flex-direction: column; align-items: center; gap: 0.25rem; }
 .board-slot-bottom { grid-area: bottom; display: flex; flex-direction: column; align-items: center; gap: 0.25rem; }
 .board-center      { grid-area: center; width: 2rem; height: 2rem; }
+.card-area {
+  width: var(--card-w);
+  height: var(--card-h);
+  flex-shrink: 0;
+}
 .board-slot-empty {
-  width: 80px;
-  height: 115px;
+  width: 100%;
+  height: 100%;
   border: 2px dashed rgba(255,255,255,0.12);
   border-radius: 8px;
-  display: flex;
 }
 .player-label {
   font-size: 0.7rem;
   opacity: 0.7;
   display: block;
-  line-height: 1.4;
   height: 1em;
+  line-height: 1;
 }
 
 /* Hand */
@@ -321,7 +326,7 @@ body {
   opacity: 0.7;
 }
 
-/* Game over overlay */
+/* Game over */
 .game-over {
   text-align: center;
   padding: 2rem;
@@ -363,7 +368,7 @@ body {
   grid-template-columns: 1fr 1fr;
   gap: 0.75rem;
   width: 100%;
-  max-width: 420px;
+  max-width: 480px;
 }
 .seat-card {
   padding: 0.75rem;
@@ -431,7 +436,6 @@ body {
   padding: 0.2rem 0.75rem;
   border-radius: 99px;
   display: inline-block;
-  margin: 0 auto 0.25rem;
   width: fit-content;
 }
 .game-type-muck {
@@ -461,39 +465,46 @@ body {
   gap: 0.4rem;
   min-height: 2rem;
 }
-.bid-entry {
-  font-size: 0.95rem;
-}
-.bid-player {
-  opacity: 0.7;
-  margin-right: 0.25rem;
-}
+.bid-entry { font-size: 0.95rem; }
+.bid-player { opacity: 0.7; margin-right: 0.25rem; }
 .bid-wenz { color: var(--accent); font-weight: 700; }
 .bid-muck { opacity: 0.5; }
-.bid-buttons {
-  display: flex;
-  gap: 1rem;
-}
+.bid-buttons { display: flex; gap: 1rem; }
 
 /* Match score */
-.match-score {
-  font-size: 1rem;
-  opacity: 0.8;
-}
-.match-pts {
-  font-size: 0.75rem;
-  opacity: 0.6;
-  margin-left: 0.25rem;
+.match-score { font-size: 1rem; opacity: 0.8; }
+.match-pts { font-size: 0.75rem; opacity: 0.6; margin-left: 0.25rem; }
+
+/* Desktop */
+@media (min-width: 768px) {
+  :root {
+    --card-w: 90px;
+    --card-h: 130px;
+  }
+  .container { padding: 1.5rem 2rem; }
+  .corner-value { font-size: 0.95rem; }
+  .card-corner.top-left { top: 5px; left: 6px; }
+  .card-corner.bottom-right { bottom: 5px; right: 6px; }
+  .card-center svg { width: 46px; height: 46px; }
+  .card-corner svg { width: 16px; height: 16px; }
+  .hand { gap: 0.75rem; padding: 1.5rem 0; }
+  .game-board { padding: 1.25rem; }
+  .board-table { gap: 0.75rem; }
+  .board-center { width: 3rem; height: 3rem; }
 }
 
-/* Responsive */
+/* Small mobile */
 @media (max-width: 500px) {
-  .playing-card { width: 60px; height: 87px; }
+  :root {
+    --card-w: 60px;
+    --card-h: 87px;
+  }
   .corner-value { font-size: 0.7rem; }
   .card-corner.top-left { top: 3px; left: 3px; }
   .card-corner.bottom-right { bottom: 3px; right: 3px; }
   .card-center svg { width: 28px; height: 28px; }
+  .card-corner svg { width: 11px; height: 11px; }
   .hand { gap: 0.3rem; }
   .landing h1 { font-size: 2rem; }
-  .seat-grid { grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+  .seat-grid { gap: 0.5rem; }
 }
