@@ -35,6 +35,10 @@
 
       <p v-if="error" style="color: var(--danger);">{{ error }}</p>
     </div>
+
+    <div class="landing-footer">
+      <NuxtLink to="/viz" class="viz-link">AI-Netzwerk-Visualisierung →</NuxtLink>
+    </div>
   </div>
 </template>
 

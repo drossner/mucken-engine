@@ -1,6 +1,9 @@
 package io.github.rossner.mucken.engine.server
 
+import io.github.rossner.mucken.engine.agent.rl.FeatureEncoder
+import io.github.rossner.mucken.engine.agent.rl.Matrix
 import io.github.rossner.mucken.engine.agent.rl.NeuralNetwork
+import io.github.rossner.mucken.engine.agent.rl.Observation
 import io.github.rossner.mucken.engine.agent.rl.RLAgent
 import io.github.rossner.mucken.engine.functions.initGame
 import io.github.rossner.mucken.engine.functions.step
@@ -33,6 +36,13 @@ class GameRoom(val code: String, private val networks: Map<GameType, NeuralNetwo
     private val matchScores = mutableMapOf("M" to 0, "D" to 0)
     private var activeGameType = GameType.MUCK
 
+    // Per-seat AI type (true = smart, false = random); persists across games in same room
+    private val seatAIType = mutableMapOf(0 to true, 1 to true, 2 to true, 3 to true)
+    private var hintsAllowed = true
+
+    // Remembers which human name belongs to each seat, for rejoin after disconnect
+    private val humanSlots = mutableMapOf<PlayerIndex, String>()
+
     // Channel for receiving human moves during gameplay
     private val humanMoveChannel = Channel<Pair<PlayerIndex, Card>>(Channel.BUFFERED)
 
@@ -48,6 +58,7 @@ class GameRoom(val code: String, private val networks: Map<GameType, NeuralNetwo
         val index = PlayerIndex.entries.first { idx -> players.none { it.playerIndex == idx } }
         val player = ConnectedPlayer(session, name, index)
         players.add(player)
+        humanSlots[index] = name
         if (players.size == 1) hostIndex = index
         return player
     }
@@ -59,8 +70,20 @@ class GameRoom(val code: String, private val networks: Map<GameType, NeuralNetwo
         val player = players.find { it.playerIndex == fromIndex } ?: return false
         players.remove(player)
         players.add(ConnectedPlayer(player.session, player.name, toIndex))
+        humanSlots.remove(fromIndex)
+        humanSlots[toIndex] = player.name
         if (hostIndex == fromIndex) hostIndex = toIndex
         return true
+    }
+
+    @Synchronized
+    fun rejoinPlayer(session: WebSocketSession, playerIndex: PlayerIndex, playerName: String): ConnectedPlayer? {
+        if (humanSlots[playerIndex] != playerName) return null
+        if (players.any { it.playerIndex == playerIndex }) return null  // seat already taken
+        val cp = ConnectedPlayer(session, playerName, playerIndex)
+        players.add(cp)
+        aiSlots.remove(playerIndex)
+        return cp
     }
 
     @Synchronized
@@ -81,13 +104,25 @@ class GameRoom(val code: String, private val networks: Map<GameType, NeuralNetwo
     fun isAI(playerIndex: PlayerIndex): Boolean = playerIndex in aiSlots
 
     fun getPlayerName(playerIndex: PlayerIndex): String {
-        return players.find { it.playerIndex == playerIndex }?.name ?: "KI ${playerIndex.name}"
+        return players.find { it.playerIndex == playerIndex }?.name
+            ?: humanSlots[playerIndex]
+            ?: "KI ${playerIndex.name}"
+    }
+
+    fun setSeatAI(seatIndex: Int, useSmartAI: Boolean) {
+        seatAIType[seatIndex] = useSmartAI
+    }
+
+    fun setHintsAllowed(allowed: Boolean) {
+        hintsAllowed = allowed
     }
 
     fun buildLobbyUpdate(): ServerMessage.LobbyUpdate {
         return ServerMessage.LobbyUpdate(
             players = players.map { PlayerInfo(it.playerIndex.value, it.name, it.playerIndex == hostIndex) },
-            hostIndex = hostIndex.value
+            hostIndex = hostIndex.value,
+            seatAI = seatAIType.entries.associate { it.key.toString() to it.value },
+            hintsAllowed = hintsAllowed
         )
     }
 
@@ -98,6 +133,16 @@ class GameRoom(val code: String, private val networks: Map<GameType, NeuralNetwo
         bidChannel = Channel(Channel.BUFFERED)
         activeGameType = GameType.MUCK
         state = RoomState.LOBBY
+        // Rebuild humanSlots from currently connected players
+        humanSlots.clear()
+        players.forEach { humanSlots[it.playerIndex] = it.name }
+    }
+
+    suspend fun sendCurrentState(playerIndex: PlayerIndex) {
+        when (state) {
+            RoomState.LOBBY -> getPlayer(playerIndex)?.session?.sendMessage(buildLobbyUpdate())
+            RoomState.PLAYING, RoomState.FINISHED -> broadcastGameState()
+        }
     }
 
     suspend fun startGame(scope: CoroutineScope) {
@@ -149,28 +194,35 @@ class GameRoom(val code: String, private val networks: Map<GameType, NeuralNetwo
         val order = (0 until 4).map { allIndices[(startPos + it) % 4] }
 
         for (playerIndex in order) {
+            val bid: String
             if (playerIndex in aiSlots) {
-                // AI bid: delay then decide based on Unter count
-                delay(500)
+                // AI thinking delay
+                delay(800)
                 val player = g.player.first { it.playerIndex == playerIndex }
                 val unterCount = player.cards.count { it.value == Value.UNTER }
-                val bid = if (unterCount >= 2) "WENZ" else "MUCK"
-                broadcastToAll(ServerMessage.BidUpdate(playerIndex.value, bid))
-                if (bid == "WENZ") {
-                    activeGameType = GameType.WENZ
-                    return
+                // Probabilistic Wenz decision — not a hard threshold
+                val wenzProb = when (unterCount) {
+                    0 -> 0.02
+                    1 -> 0.12
+                    2 -> 0.38
+                    3 -> 0.68
+                    else -> 0.92
                 }
+                bid = if (kotlin.random.Random.nextDouble() < wenzProb) "WENZ" else "MUCK"
             } else {
                 // Human bid: send request and wait
                 val connected = getPlayer(playerIndex) ?: continue
                 connected.session.sendMessage(ServerMessage.BidRequest(listOf("MUCK", "WENZ")))
+                bid = waitForBid(playerIndex)
+            }
 
-                val bid = waitForBid(playerIndex)
-                broadcastToAll(ServerMessage.BidUpdate(playerIndex.value, bid))
-                if (bid == "WENZ") {
-                    activeGameType = GameType.WENZ
-                    return
-                }
+            broadcastToAll(ServerMessage.BidUpdate(playerIndex.value, bid))
+            // Pause so all players can read who bid what
+            delay(1000)
+
+            if (bid == "WENZ") {
+                activeGameType = GameType.WENZ
+                return
             }
         }
 
@@ -180,7 +232,12 @@ class GameRoom(val code: String, private val networks: Map<GameType, NeuralNetwo
 
     private suspend fun waitForBid(expectedIndex: PlayerIndex): String {
         while (true) {
-            val (fromIndex, bid) = bidChannel.receive()
+            val result = withTimeoutOrNull(3_000) { bidChannel.receive() }
+            if (result == null) {
+                if (getPlayer(expectedIndex) == null) return "MUCK" // auto-pass
+                continue
+            }
+            val (fromIndex, bid) = result
             if (fromIndex != expectedIndex) continue
             return bid
         }
@@ -189,6 +246,33 @@ class GameRoom(val code: String, private val networks: Map<GameType, NeuralNetwo
     fun submitBid(playerIndex: PlayerIndex, gameType: String) {
         if (state != RoomState.PLAYING) return
         bidChannel.trySend(playerIndex to gameType)
+    }
+
+    suspend fun requestHint(playerIndex: PlayerIndex) {
+        if (!hintsAllowed) return
+        val g = game ?: return
+        val network = activeNetwork ?: run {
+            getPlayer(playerIndex)?.session?.sendMessage(ServerMessage.Error("Kein Modell geladen — kein Tipp verfügbar"))
+            return
+        }
+        if (g.state != State.RUNNING) return
+        val player = g.player.first { it.playerIndex == playerIndex }
+
+        val observation = Observation.fromGame(g, player)
+        val features = FeatureEncoder.encode(observation)
+        val logits = network.forwardWithCache(features).z3.copyOf()
+
+        // Mask invalid actions
+        for (i in logits.indices) {
+            val card = FeatureEncoder.indexToCard(i)
+            if (card !in player.cards || !isValidMove(g, card, player)) {
+                logits[i] = -1e9
+            }
+        }
+
+        val bestIndex = logits.indices.maxByOrNull { logits[it] } ?: return
+        val bestCard = FeatureEncoder.indexToCard(bestIndex)
+        getPlayer(playerIndex)?.session?.sendMessage(ServerMessage.HintResponse(bestCard.toDto()))
     }
 
     private suspend fun runGameLoop() {
@@ -250,13 +334,13 @@ class GameRoom(val code: String, private val networks: Map<GameType, NeuralNetwo
             BoardCardDto(c.toDto(), p.playerIndex.value, getPlayerName(p.playerIndex))
         }
 
-        if (activeNetwork != null) {
+        if (seatAIType[playerIndex.value] == true && activeNetwork != null) {
             val agent = RLAgent(player, g, activeNetwork!!)
             val transfer = agent.doMove()
             card = transfer.cards.first()
             step(g, transfer)
         } else {
-            // Fallback: random valid card
+            // Random valid card
             val validCards = player.cards.filter { isValidMove(g, it, player) }
             card = validCards.random()
             val transfer = StateTransfer.CardTransfer(playerIndex, listOf(card), TransferType.INPUT)
@@ -290,7 +374,19 @@ class GameRoom(val code: String, private val networks: Map<GameType, NeuralNetwo
 
     private suspend fun waitForHumanMove(g: Game, expectedIndex: PlayerIndex) {
         while (true) {
-            val (fromIndex, card) = humanMoveChannel.receive()
+            // Poll every 3s so we can detect disconnects
+            val received = withTimeoutOrNull(3_000) { humanMoveChannel.receive() }
+
+            if (received == null) {
+                if (getPlayer(expectedIndex) == null) {
+                    // Player disconnected — AI takes over this move
+                    playAIMove(g, expectedIndex)
+                    return
+                }
+                continue // still connected but no move yet, keep waiting
+            }
+
+            val (fromIndex, card) = received
             if (fromIndex != expectedIndex) continue
 
             val player = g.player.first { it.playerIndex == fromIndex }
@@ -298,7 +394,6 @@ class GameRoom(val code: String, private val networks: Map<GameType, NeuralNetwo
                 getPlayer(fromIndex)?.session?.sendMessage(
                     ServerMessage.Error("Invalid move. Choose a valid card.")
                 )
-                // Re-send valid cards
                 sendYourTurn(g, fromIndex)
                 continue
             }

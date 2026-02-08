@@ -475,6 +475,121 @@ body {
 .match-score { font-size: 1rem; opacity: 0.8; }
 .match-pts { font-size: 0.75rem; opacity: 0.6; margin-left: 0.25rem; }
 
+/* Reconnecting banner */
+.reconnecting-banner {
+  background: rgba(240, 150, 50, 0.15);
+  border: 1px solid rgba(240, 150, 50, 0.4);
+  border-radius: 6px;
+  padding: 0.5rem 1rem;
+  text-align: center;
+  font-size: 0.85rem;
+  margin-bottom: 0.75rem;
+  animation: pulse 1.5s ease-in-out infinite;
+}
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+/* Landing footer link */
+.landing-footer { margin-top: 2rem; opacity: 0.5; font-size: 0.8rem; }
+.landing-footer:hover { opacity: 0.8; }
+.viz-link { color: var(--text); text-decoration: none; }
+.viz-link:hover { text-decoration: underline; }
+
+/* Visualization page */
+.viz-page { max-width: 900px; }
+.viz-header { display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem; }
+.back-link { color: var(--text); opacity: 0.7; text-decoration: none; font-size: 0.9rem; }
+.back-link:hover { opacity: 1; }
+.viz-section { margin-top: 1.5rem; }
+.viz-section h3 { margin: 0 0 0.75rem; font-size: 1rem; opacity: 0.9; }
+.model-tabs { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
+.loading-text, .unavailable-text { opacity: 0.6; padding: 2rem 0; text-align: center; }
+
+.arch-diagram { display: flex; align-items: flex-end; gap: 2rem; margin-bottom: 0.75rem; }
+.arch-col { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; }
+.arch-bar { width: 48px; background: var(--accent); border-radius: 4px 4px 0 0; min-height: 8px; opacity: 0.8; }
+.arch-size { font-size: 1rem; font-weight: 600; }
+.arch-label { font-size: 0.7rem; opacity: 0.7; }
+.arch-stats { display: flex; gap: 1.5rem; font-size: 0.8rem; opacity: 0.7; }
+
+.importance-chart { display: flex; flex-direction: column; gap: 0.4rem; }
+.importance-row { display: flex; align-items: center; gap: 0.5rem; }
+.importance-label { width: 160px; font-size: 0.78rem; opacity: 0.8; text-align: right; flex-shrink: 0; }
+.importance-track { flex: 1; height: 14px; background: rgba(255,255,255,0.08); border-radius: 3px; overflow: hidden; }
+.importance-fill { height: 100%; background: var(--accent); border-radius: 3px; transition: width 0.3s; }
+.importance-val { width: 50px; font-size: 0.72rem; opacity: 0.6; font-family: monospace; }
+
+.viz-tip { font-size: 0.82rem; opacity: 0.75; margin: 0 0 0.6rem; line-height: 1.5; }
+.trump-tip { color: #e0c060; opacity: 0.9; }
+
+.output-chart { display: flex; flex-direction: column; gap: 0.3rem; }
+.output-row { display: flex; align-items: center; gap: 0.5rem; }
+.output-card-name {
+  width: 160px; font-size: 0.8rem; flex-shrink: 0; display: flex; align-items: center; gap: 0.4rem;
+}
+.output-suit-herz { color: #e05555; }
+.output-suit-eichel { color: #c8a84b; }
+.output-suit-gras { color: #66bb55; }
+.output-suit-schelle { color: #dd9933; }
+.trump-badge {
+  font-size: 0.6rem; background: rgba(224,192,64,0.25); color: #e0c040;
+  border-radius: 3px; padding: 1px 4px; font-weight: 600;
+}
+.output-bar-track {
+  flex: 1; height: 16px; background: rgba(255,255,255,0.07); border-radius: 3px; overflow: hidden;
+}
+.output-bar-fill { height: 100%; border-radius: 3px; transition: width 0.3s; }
+.output-bar-fill.pref-positive { background: #cc4444; }
+.output-bar-fill.pref-negative { background: #4466aa; }
+.output-bias-val { width: 52px; font-size: 0.72rem; font-family: monospace; text-align: right; }
+.output-bias-val.pref-positive { color: #cc6666; }
+.output-bias-val.pref-negative { color: #6688cc; }
+
+.heatmap-legend { font-size: 0.75rem; opacity: 0.5; margin: 0 0 0.4rem; }
+.heatmap-wrap { overflow-x: auto; }
+.heatmap-canvas {
+  display: block;
+  width: 100%;
+  max-width: 800px;
+  image-rendering: pixelated;
+}
+
+/* Host settings panel in lobby */
+.host-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+  font-size: 0.85rem;
+  opacity: 0.9;
+}
+.setting-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  justify-content: center;
+}
+.btn-sm {
+  padding: 0.2rem 0.8rem;
+  font-size: 0.8rem;
+}
+
+/* Hint button */
+.hint-btn {
+  font-size: 0.8rem;
+  padding: 0.3rem 1rem;
+  opacity: 0.8;
+}
+
+/* Hinted card glow */
+.playing-card.hinted {
+  box-shadow: 0 0 0 3px #f0c040, 0 0 12px 4px rgba(240, 192, 64, 0.5);
+  transform: translateY(-6px) scale(1.06);
+  z-index: 10;
+}
+
 /* Desktop */
 @media (min-width: 768px) {
   :root {

@@ -67,6 +67,22 @@ fun main() {
                 handleGameSession(this, networks)
             }
 
+            // Network visualization API
+            get("/api/network/{type}") {
+                val typeStr = call.parameters["type"]?.uppercase() ?: ""
+                val gameType = when (typeStr) {
+                    "MUCK" -> GameType.MUCK
+                    "WENZ" -> GameType.WENZ
+                    else -> { call.respond(HttpStatusCode.BadRequest, "Unknown type"); return@get }
+                }
+                val network = networks[gameType]
+                if (network == null) {
+                    call.respond(NetworkDto(typeStr, false))
+                } else {
+                    call.respond(network.buildDto(typeStr))
+                }
+            }
+
             // Serve static frontend files
             staticResources("/", "static") {
                 default("index.html")
@@ -180,10 +196,56 @@ private suspend fun handleGameSession(session: DefaultWebSocketServerSession, ne
                     room.submitMove(info.playerIndex, msg.color, msg.value)
                 }
 
+                is ClientMessage.RejoinRoom -> {
+                    if (sessionInfo != null) continue  // already in a room
+                    val room = RoomManager.getRoom(msg.roomCode)
+                    if (room == null) {
+                        session.send(json.encodeToString(ServerMessage.serializer(),
+                            ServerMessage.Error("Raum nicht gefunden")))
+                        continue
+                    }
+                    val target = io.github.rossner.mucken.engine.model.PlayerIndex.entries
+                        .getOrNull(msg.playerIndex)
+                    if (target == null) continue
+                    val player = room.rejoinPlayer(session, target, msg.playerName)
+                    if (player == null) {
+                        session.send(json.encodeToString(ServerMessage.serializer(),
+                            ServerMessage.Error("Wiederverbindung fehlgeschlagen")))
+                        continue
+                    }
+                    sessionInfo = SessionInfo(room.code, player.playerIndex)
+                    session.send(json.encodeToString(ServerMessage.serializer(),
+                        ServerMessage.RoomRejoined(room.code, player.playerIndex.value)))
+                    room.sendCurrentState(player.playerIndex)
+                    if (room.state == RoomState.LOBBY) broadcastLobby(room)
+                }
+
+                is ClientMessage.SetSeatAI -> {
+                    val info = sessionInfo ?: continue
+                    val room = RoomManager.getRoom(info.roomCode) ?: continue
+                    if (!room.isHost(info.playerIndex)) continue
+                    room.setSeatAI(msg.seatIndex, msg.useSmartAI)
+                    broadcastLobby(room)
+                }
+
+                is ClientMessage.SetHintsAllowed -> {
+                    val info = sessionInfo ?: continue
+                    val room = RoomManager.getRoom(info.roomCode) ?: continue
+                    if (!room.isHost(info.playerIndex)) continue
+                    room.setHintsAllowed(msg.allowed)
+                    broadcastLobby(room)
+                }
+
                 is ClientMessage.DeclareBid -> {
                     val info = sessionInfo ?: continue
                     val room = RoomManager.getRoom(info.roomCode) ?: continue
                     room.submitBid(info.playerIndex, msg.gameType)
+                }
+
+                is ClientMessage.RequestHint -> {
+                    val info = sessionInfo ?: continue
+                    val room = RoomManager.getRoom(info.roomCode) ?: continue
+                    room.requestHint(info.playerIndex)
                 }
             }
         }

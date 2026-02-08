@@ -26,6 +26,18 @@ sealed class ClientMessage {
     data object StartGame : ClientMessage()
 
     @Serializable
+    @SerialName("set_seat_ai")
+    data class SetSeatAI(val seatIndex: Int, val useSmartAI: Boolean) : ClientMessage()
+
+    @Serializable
+    @SerialName("set_hints_allowed")
+    data class SetHintsAllowed(val allowed: Boolean) : ClientMessage()
+
+    @Serializable
+    @SerialName("request_hint")
+    data object RequestHint : ClientMessage()
+
+    @Serializable
     @SerialName("play_card")
     data class PlayCard(val color: String, val value: String) : ClientMessage()
 
@@ -36,6 +48,10 @@ sealed class ClientMessage {
     @Serializable
     @SerialName("declare_bid")
     data class DeclareBid(val gameType: String) : ClientMessage()  // "MUCK" or "WENZ"
+
+    @Serializable
+    @SerialName("rejoin_room")
+    data class RejoinRoom(val roomCode: String, val playerIndex: Int, val playerName: String) : ClientMessage()
 }
 
 // ── Server → Client messages ──────────────────────────────────────────
@@ -54,7 +70,9 @@ sealed class ServerMessage {
     @SerialName("lobby_update")
     data class LobbyUpdate(
         val players: List<PlayerInfo>,
-        val hostIndex: Int
+        val hostIndex: Int,
+        val seatAI: Map<String, Boolean>,
+        val hintsAllowed: Boolean
     ) : ServerMessage()
 
     @Serializable
@@ -119,6 +137,14 @@ sealed class ServerMessage {
     ) : ServerMessage()
 
     @Serializable
+    @SerialName("room_rejoined")
+    data class RoomRejoined(val roomCode: String, val playerIndex: Int) : ServerMessage()
+
+    @Serializable
+    @SerialName("hint_response")
+    data class HintResponse(val card: CardDto) : ServerMessage()
+
+    @Serializable
     @SerialName("error")
     data class Error(val message: String) : ServerMessage()
 }
@@ -133,6 +159,22 @@ data class BoardCardDto(val card: CardDto, val playerIndex: Int, val playerName:
 
 @Serializable
 data class PlayerInfo(val index: Int, val name: String, val isHost: Boolean)
+
+@Serializable
+data class NetworkLayerDto(val rows: Int, val cols: Int, val weights: List<Double>, val biases: List<Double>)
+
+@Serializable
+data class NetworkDto(
+    val type: String,
+    val available: Boolean,
+    val inputSize: Int = 0,
+    val hidden1Size: Int = 0,
+    val hidden2Size: Int = 0,
+    val outputSize: Int = 0,
+    val adamT: Int = 0,
+    val paramCount: Int = 0,
+    val layers: List<NetworkLayerDto> = emptyList()
+)
 
 @Serializable
 data class GamePlayerInfo(

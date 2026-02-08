@@ -1,5 +1,8 @@
 <template>
   <div class="container">
+    <div v-if="isReconnecting" class="reconnecting-banner">
+      Verbindung unterbrochen — versuche erneut zu verbinden...
+    </div>
     <!-- Lobby phase -->
     <div v-if="phase === 'lobby'" class="lobby">
       <h2>Raum</h2>
@@ -30,6 +33,26 @@
           <div v-else class="seat-empty">
             Frei — klicken zum Wechseln
           </div>
+        </div>
+      </div>
+
+      <!-- Host settings -->
+      <div v-if="isHost" class="host-settings">
+        <div class="setting-row">
+          <span>Tipps erlaubt:</span>
+          <button
+            class="btn btn-sm"
+            :class="hintsAllowed ? 'btn-primary' : 'btn-secondary'"
+            @click="setHintsAllowed(!hintsAllowed)"
+          >{{ hintsAllowed ? 'Ja' : 'Nein' }}</button>
+        </div>
+        <div class="setting-row" v-for="seat in emptySeatIndices" :key="seat">
+          <span>Platz {{ seat + 1 }} KI:</span>
+          <button
+            class="btn btn-sm"
+            :class="seatAI[seat] ? 'btn-primary' : 'btn-secondary'"
+            @click="setSeatAI(seat, !seatAI[seat])"
+          >{{ seatAI[seat] ? 'Schlau' : 'Zufällig' }}</button>
         </div>
       </div>
 
@@ -93,10 +116,17 @@
 
       <GameBoard :board="gameState.board" :my-player-index="myPlayerIndex ?? 0" />
 
+      <div v-if="isMyTurn && hintsAllowed" style="text-align: center; margin-top: 0.5rem;">
+        <button class="btn btn-secondary hint-btn" @click="requestHint">
+          Tipp
+        </button>
+      </div>
+
       <CardHand
         :hand="gameState.hand"
         :valid-cards="validCards"
         :is-my-turn="isMyTurn"
+        :hint-card="hintCard"
         @play-card="playCard"
       />
 
@@ -153,9 +183,11 @@
 const {
   phase, roomCode, myPlayerIndex, isHost,
   lobbyPlayers, gameState, validCards, isMyTurn,
-  gameOver, error,
+  gameOver, error, isReconnecting,
   biddingHand, isBiddingTurn, biddingHistory,
-  startGame, playCard, switchSeat, declareBid, disconnect
+  seatAI, hintsAllowed, hintCard,
+  startGame, playCard, switchSeat, declareBid,
+  setSeatAI, setHintsAllowed, requestHint, disconnect
 } = useGameSocket()
 
 const router = useRouter()
@@ -166,6 +198,10 @@ const seats = computed(() => {
     player: lobbyPlayers.value.find(p => p.index === index) || null
   }))
 })
+
+const emptySeatIndices = computed(() =>
+  [0, 1, 2, 3].filter(i => !lobbyPlayers.value.find(p => p.index === i))
+)
 
 const activePlayerName = computed(() => {
   if (!gameState.value) return ''

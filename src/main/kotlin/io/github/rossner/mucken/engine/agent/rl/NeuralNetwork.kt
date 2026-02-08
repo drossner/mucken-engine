@@ -46,7 +46,8 @@ class NeuralNetwork(
     private val vW3 = Array(outputSize) { DoubleArray(hidden2Size) }
     private val mB3 = DoubleArray(outputSize)
     private val vB3 = DoubleArray(outputSize)
-    private var adamT = 0  // timestep counter
+    var adamT = 0
+        private set  // timestep counter
 
     /**
      * Forward pass: compute output scores for given input features.
@@ -279,6 +280,26 @@ class NeuralNetwork(
             w[i] = w[i] * (1 - wd) - lr * mHat / (Math.sqrt(vHat) + eps)
         }
     }
+
+    /**
+     * Build a serializable DTO containing all weights for visualization.
+     */
+    fun buildDto(type: String): io.github.rossner.mucken.engine.server.NetworkDto =
+        io.github.rossner.mucken.engine.server.NetworkDto(
+            type = type,
+            available = true,
+            inputSize = inputSize,
+            hidden1Size = hidden1Size,
+            hidden2Size = hidden2Size,
+            outputSize = outputSize,
+            adamT = adamT,
+            paramCount = parameterCount(),
+            layers = listOf(
+                io.github.rossner.mucken.engine.server.NetworkLayerDto(hidden1Size, inputSize, weights1.flatMap { it.toList() }, biases1.toList()),
+                io.github.rossner.mucken.engine.server.NetworkLayerDto(hidden2Size, hidden1Size, weights2.flatMap { it.toList() }, biases2.toList()),
+                io.github.rossner.mucken.engine.server.NetworkLayerDto(outputSize, hidden2Size, weights3.flatMap { it.toList() }, biases3.toList())
+            )
+        )
 
     /**
      * Get total number of parameters in the network.

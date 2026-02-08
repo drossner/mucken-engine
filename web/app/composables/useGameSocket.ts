@@ -56,7 +56,8 @@ export interface GameOver {
 type ServerMessage =
   | { type: 'room_created'; roomCode: string; playerIndex: number }
   | { type: 'room_joined'; roomCode: string; playerIndex: number }
-  | { type: 'lobby_update'; players: PlayerInfo[]; hostIndex: number }
+  | { type: 'room_rejoined'; roomCode: string; playerIndex: number }
+  | { type: 'lobby_update'; players: PlayerInfo[]; hostIndex: number; seatAI: Record<string, boolean>; hintsAllowed: boolean }
   | { type: 'bidding_started'; hand: CardDto[] }
   | { type: 'bid_request'; validBids: string[] }
   | { type: 'bid_update'; playerIndex: number; declaredType: string }
@@ -66,12 +67,15 @@ type ServerMessage =
   | { type: 'card_played'; playerIndex: number; playerName: string; card: CardDto }
   | { type: 'trick_won' } & TrickWon
   | { type: 'game_over' } & GameOver
+  | { type: 'hint_response'; card: CardDto }
   | { type: 'error'; message: string }
 
 // Module-level singleton state so it persists across page navigations
 const connected = ref(false)
+const isReconnecting = ref(false)
 const roomCode = ref<string | null>(null)
 const myPlayerIndex = ref<number | null>(null)
+const myPlayerName = ref<string | null>(null)
 const isHost = ref(false)
 const lobbyPlayers = ref<PlayerInfo[]>([])
 const gameState = ref<GameState | null>(null)
@@ -93,11 +97,17 @@ const biddingHistory = ref<Array<{ playerIndex: number; declaredType: string }>>
 const matchScores = ref<Record<string, number>>({ M: 0, D: 0 })
 const matchWinner = ref<string | null>(null)
 
+// Per-seat AI and hints settings (synced from lobby_update)
+const seatAI = ref<Record<number, boolean>>({ 0: true, 1: true, 2: true, 3: true })
+const hintsAllowed = ref(true)
+const hintCard = ref<CardDto | null>(null)
+
 let ws: WebSocket | null = null
+let reconnectAttempt = 0
 
 export function useGameSocket() {
 
-  function connect() {
+  function connect(onOpen?: () => void) {
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
     const host = window.location.host
     // In dev, Nuxt runs on 3000 but backend is on 8080
@@ -108,15 +118,23 @@ export function useGameSocket() {
 
     ws.onopen = () => {
       connected.value = true
+      isReconnecting.value = false
+      reconnectAttempt = 0
       error.value = null
+      onOpen?.()
     }
 
     ws.onclose = () => {
       connected.value = false
+      // Auto-reconnect if we were in a room (e.g. phone screen went off)
+      if (roomCode.value && myPlayerIndex.value !== null && myPlayerName.value) {
+        isReconnecting.value = true
+        scheduleReconnect()
+      }
     }
 
     ws.onerror = () => {
-      error.value = 'Connection lost'
+      error.value = 'Verbindungsfehler'
       connected.value = false
     }
 
@@ -124,6 +142,22 @@ export function useGameSocket() {
       const msg = JSON.parse(event.data) as ServerMessage
       handleMessage(msg)
     }
+  }
+
+  function scheduleReconnect() {
+    const delay = Math.min(500 * Math.pow(2, reconnectAttempt++), 10_000)
+    setTimeout(() => {
+      if (!connected.value && roomCode.value) {
+        connect(() => {
+          send({
+            type: 'rejoin_room',
+            roomCode: roomCode.value,
+            playerIndex: myPlayerIndex.value,
+            playerName: myPlayerName.value
+          })
+        })
+      }
+    }, delay)
   }
 
   function handleMessage(msg: ServerMessage) {
@@ -143,9 +177,22 @@ export function useGameSocket() {
         phase.value = 'lobby'
         break
 
+      case 'room_rejoined':
+        roomCode.value = msg.roomCode
+        myPlayerIndex.value = msg.playerIndex
+        isReconnecting.value = false
+        // Don't change phase — preserve the current game state in memory
+        break
+
       case 'lobby_update':
         lobbyPlayers.value = msg.players
         isHost.value = msg.hostIndex === myPlayerIndex.value
+        if (msg.seatAI) {
+          seatAI.value = Object.fromEntries(
+            Object.entries(msg.seatAI).map(([k, v]) => [Number(k), v])
+          ) as Record<number, boolean>
+        }
+        if (msg.hintsAllowed !== undefined) hintsAllowed.value = msg.hintsAllowed
         break
 
       case 'bidding_started':
@@ -174,6 +221,7 @@ export function useGameSocket() {
         biddingHand.value = []
         biddingHistory.value = []
         isBiddingTurn.value = false
+        hintCard.value = null
         break
 
       case 'game_state':
@@ -207,6 +255,7 @@ export function useGameSocket() {
         if (msg.playerIndex === myPlayerIndex.value) {
           isMyTurn.value = false
           validCards.value = []
+          hintCard.value = null
         }
         break
 
@@ -230,6 +279,10 @@ export function useGameSocket() {
         validCards.value = []
         break
 
+      case 'hint_response':
+        hintCard.value = msg.card
+        break
+
       case 'error':
         error.value = msg.message
         break
@@ -243,28 +296,29 @@ export function useGameSocket() {
   }
 
   function createRoom(playerName: string) {
-    connect()
-    // Wait for connection then send
-    const interval = setInterval(() => {
-      if (connected.value) {
-        send({ type: 'create_room', playerName })
-        clearInterval(interval)
-      }
-    }, 100)
+    myPlayerName.value = playerName
+    connect(() => send({ type: 'create_room', playerName }))
   }
 
   function joinRoom(code: string, playerName: string) {
-    connect()
-    const interval = setInterval(() => {
-      if (connected.value) {
-        send({ type: 'join_room', roomCode: code.toUpperCase(), playerName })
-        clearInterval(interval)
-      }
-    }, 100)
+    myPlayerName.value = playerName
+    connect(() => send({ type: 'join_room', roomCode: code.toUpperCase(), playerName }))
   }
 
   function startGame() {
     send({ type: 'start_game' })
+  }
+
+  function setSeatAI(seatIndex: number, smart: boolean) {
+    send({ type: 'set_seat_ai', seatIndex, useSmartAI: smart })
+  }
+
+  function setHintsAllowed(allowed: boolean) {
+    send({ type: 'set_hints_allowed', allowed })
+  }
+
+  function requestHint() {
+    send({ type: 'request_hint' })
   }
 
   function playCard(card: CardDto) {
@@ -280,12 +334,15 @@ export function useGameSocket() {
   }
 
   function disconnect() {
+    reconnectAttempt = 0
+    isReconnecting.value = false
     ws?.close()
     ws = null
     connected.value = false
     phase.value = 'landing'
     roomCode.value = null
     myPlayerIndex.value = null
+    myPlayerName.value = null
     gameState.value = null
     gameOver.value = null
     biddingHand.value = []
@@ -294,10 +351,12 @@ export function useGameSocket() {
     biddingValidBids.value = []
     matchScores.value = { M: 0, D: 0 }
     matchWinner.value = null
+    hintCard.value = null
   }
 
   return {
     connected: readonly(connected),
+    isReconnecting: readonly(isReconnecting),
     roomCode: readonly(roomCode),
     myPlayerIndex: readonly(myPlayerIndex),
     isHost: readonly(isHost),
@@ -316,12 +375,18 @@ export function useGameSocket() {
     biddingHistory: readonly(biddingHistory),
     matchScores: readonly(matchScores),
     matchWinner: readonly(matchWinner),
+    seatAI: readonly(seatAI),
+    hintsAllowed: readonly(hintsAllowed),
+    hintCard: readonly(hintCard),
     createRoom,
     joinRoom,
     startGame,
     playCard,
     switchSeat,
     declareBid,
+    setSeatAI,
+    setHintsAllowed,
+    requestHint,
     disconnect
   }
 }

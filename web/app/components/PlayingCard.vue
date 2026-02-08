@@ -3,7 +3,7 @@
     class="playing-card"
     :class="[
       `color-${card.color}`,
-      { playable, 'face-down': faceDown, 'is-face-card': isFaceCard }
+      { playable, 'face-down': faceDown, 'is-face-card': isFaceCard, hinted }
     ]"
     @click="playable && $emit('play')"
   >
@@ -30,6 +30,7 @@ const props = defineProps<{
   card: CardDto
   playable?: boolean
   faceDown?: boolean
+  hinted?: boolean
 }>()
 
 defineEmits<{
