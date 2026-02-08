@@ -1,6 +1,7 @@
 package io.github.rossner.mucken.engine.server
 
 import io.github.rossner.mucken.engine.agent.rl.NeuralNetwork
+import io.github.rossner.mucken.engine.model.GameType
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.*
 import io.ktor.server.application.*
@@ -20,17 +21,24 @@ import kotlin.time.Duration.Companion.seconds
 // Track which room+seat each WebSocket session belongs to
 data class SessionInfo(val roomCode: String, val playerIndex: io.github.rossner.mucken.engine.model.PlayerIndex)
 
-fun main() {
-    val modelPath = System.getenv("MODEL_PATH") ?: "models/rl_final_model.bin"
-    val port = System.getenv("PORT")?.toIntOrNull() ?: 8080
-
-    val network: NeuralNetwork? = if (File(modelPath).exists()) {
-        println("Loading neural network from $modelPath ...")
-        NeuralNetwork().also { it.load(modelPath) }
+fun loadNetwork(envVar: String, default: String): NeuralNetwork? {
+    val path = System.getenv(envVar) ?: default
+    return if (File(path).exists()) {
+        println("Loading $envVar from $path ...")
+        NeuralNetwork().also { it.load(path) }
     } else {
-        println("WARNING: No model file found at $modelPath — AI will play randomly")
+        println("WARNING: No model at $path ($envVar) — AI will play randomly for this game type")
         null
     }
+}
+
+fun main() {
+    val port = System.getenv("PORT")?.toIntOrNull() ?: 8080
+
+    val networks: Map<GameType, NeuralNetwork?> = mapOf(
+        GameType.MUCK to loadNetwork("MODEL_PATH_MUCK", "models/rl_muck_model.bin"),
+        GameType.WENZ to loadNetwork("MODEL_PATH_WENZ", "models/rl_wenz_model.bin")
+    )
 
     embeddedServer(Netty, port = port) {
         install(ContentNegotiation) { json(json) }
@@ -56,7 +64,7 @@ fun main() {
 
         routing {
             webSocket("/game") {
-                handleGameSession(this, network)
+                handleGameSession(this, networks)
             }
 
             // Serve static frontend files
@@ -75,7 +83,7 @@ fun main() {
     }.start(wait = true)
 }
 
-private suspend fun handleGameSession(session: DefaultWebSocketServerSession, network: NeuralNetwork?) {
+private suspend fun handleGameSession(session: DefaultWebSocketServerSession, networks: Map<GameType, NeuralNetwork?>) {
     var sessionInfo: SessionInfo? = null
 
     try {
@@ -97,7 +105,7 @@ private suspend fun handleGameSession(session: DefaultWebSocketServerSession, ne
                             ServerMessage.Error("Already in a room")))
                         continue
                     }
-                    val room = RoomManager.createRoom(network)
+                    val room = RoomManager.createRoom(networks)
                     val player = room.addPlayer(session, msg.playerName)
                     if (player == null) {
                         session.send(json.encodeToString(ServerMessage.serializer(),
@@ -170,6 +178,12 @@ private suspend fun handleGameSession(session: DefaultWebSocketServerSession, ne
                     val info = sessionInfo ?: continue
                     val room = RoomManager.getRoom(info.roomCode) ?: continue
                     room.submitMove(info.playerIndex, msg.color, msg.value)
+                }
+
+                is ClientMessage.DeclareBid -> {
+                    val info = sessionInfo ?: continue
+                    val room = RoomManager.getRoom(info.roomCode) ?: continue
+                    room.submitBid(info.playerIndex, msg.gameType)
                 }
             }
         }

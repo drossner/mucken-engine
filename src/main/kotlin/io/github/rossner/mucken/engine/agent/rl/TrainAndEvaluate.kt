@@ -1,17 +1,40 @@
 package io.github.rossner.mucken.engine.agent.rl
 
+import io.github.rossner.mucken.engine.model.GameType
 import io.github.rossner.mucken.engine.visualization.agent.rl.NetworkVisualizer
+import java.io.File
 
 /**
  * Main training script.
+ *
+ * Usage: run with game type as argument, e.g. "MUCK" or "WENZ".
+ * Defaults to MUCK if no argument is given.
  *
  * 1. Measures baseline: random vs random (should be ~50%)
  * 2. Trains with mixed self-play + vs-random, in parallel batches
  * 3. Evaluates trained network vs random at checkpoints
  */
-fun main() {
+fun main(args: Array<String>) {
+    val gameType = if (args.isNotEmpty()) {
+        GameType.valueOf(args[0].uppercase())
+    } else {
+        GameType.MUCK
+    }
+
+    val typeName = gameType.name.lowercase()
+    val checkpointDir = "checkpoints/$typeName"
+    val finalModelPath = "models/rl_${typeName}_model.bin"
+
+    File(checkpointDir).mkdirs()
+    File("models").mkdirs()
+
+    println("=== Training game type: ${gameType.commonName} ===")
+    println("Checkpoints: $checkpointDir")
+    println("Final model: $finalModelPath")
+    println()
+
     val network = NeuralNetwork()
-    val trainer = Trainer(network, learningRate = 0.001, weightDecay = 0.0001, diagnosticsEnabled = true)
+    val trainer = Trainer(network, gameType = gameType, learningRate = 0.001, weightDecay = 0.0001, diagnosticsEnabled = true)
 
     // Baseline: untrained network vs random
     println("=== Baseline (untrained vs random) ===")
@@ -28,7 +51,7 @@ fun main() {
     val gamesPerPatch = 512
     val randomRatio = 0.3
 
-    println("=== Training ($workers workers, $gamesPerPatch games/batch, ${(1-randomRatio)*10}% self-play, ${randomRatio*10}% vs random) ===")
+    println("=== Training ($workers workers, $gamesPerPatch games/batch, ${(1-randomRatio)*100}% self-play, ${randomRatio*100}% vs random) ===")
 
     for (checkpoint in 1..checkpoints) {
         trainer.train(
@@ -44,7 +67,7 @@ fun main() {
         println(trainer.lastDiagnostics)
         println()
         NetworkVisualizer.saveToFile(network)
-        network.save("checkpoints/model_checkpoint_$checkpoint.bin")
+        network.save("$checkpointDir/model_checkpoint_$checkpoint.bin")
     }
 
     // Final evaluation
@@ -58,4 +81,7 @@ fun main() {
     } else {
         println("Agent has not clearly outperformed random yet. May need more training or tuning.")
     }
+
+    network.save(finalModelPath)
+    println("Model saved to $finalModelPath")
 }

@@ -19,7 +19,7 @@ data class ConnectedPlayer(
     val playerIndex: PlayerIndex
 )
 
-class GameRoom(val code: String, private val network: NeuralNetwork?) {
+class GameRoom(val code: String, private val networks: Map<GameType, NeuralNetwork?>) {
     var state = RoomState.LOBBY
         private set
 
@@ -27,9 +27,17 @@ class GameRoom(val code: String, private val network: NeuralNetwork?) {
     private val aiSlots = mutableSetOf<PlayerIndex>()
     private var game: Game? = null
     private var hostIndex: PlayerIndex = PlayerIndex.A
+    private var activeNetwork: NeuralNetwork? = null
+
+    // Match scores persist across games in the same room
+    private val matchScores = mutableMapOf("M" to 0, "D" to 0)
+    private var activeGameType = GameType.MUCK
 
     // Channel for receiving human moves during gameplay
     private val humanMoveChannel = Channel<Pair<PlayerIndex, Card>>(Channel.BUFFERED)
+
+    // Channel for receiving human bids during bidding phase
+    private var bidChannel = Channel<Pair<PlayerIndex, String>>(Channel.BUFFERED)
 
     val playerCount get() = players.size
     val isEmpty get() = players.isEmpty()
@@ -83,7 +91,19 @@ class GameRoom(val code: String, private val network: NeuralNetwork?) {
         )
     }
 
+    private fun resetForNewGame() {
+        game = null
+        aiSlots.clear()
+        activeNetwork = null
+        bidChannel = Channel(Channel.BUFFERED)
+        activeGameType = GameType.MUCK
+        state = RoomState.LOBBY
+    }
+
     suspend fun startGame(scope: CoroutineScope) {
+        if (state == RoomState.FINISHED) {
+            resetForNewGame()
+        }
         if (state != RoomState.LOBBY || players.isEmpty()) return
 
         // Fill empty seats with AI
@@ -96,19 +116,79 @@ class GameRoom(val code: String, private val network: NeuralNetwork?) {
         // Initialize the engine game
         val g = initGame(randStart = true)
         step(g, StateTransfer.InitTransfer)
-        g.gameType = GameType.MUCK
-        g.state = State.RUNNING
         game = g
 
         state = RoomState.PLAYING
 
-        // Broadcast game started
-        broadcastToAll(ServerMessage.GameStarted)
+        // Send each player their hand for bidding phase
+        for (cp in players) {
+            val player = g.player.first { it.playerIndex == cp.playerIndex }
+            val hand = player.cards.sortedWith(compareBy({ it.color }, { it.value })).map { it.toDto() }
+            cp.session.sendMessage(ServerMessage.BiddingStarted(hand))
+        }
 
-        // Launch the game loop
+        // Launch the game loop (includes bidding)
         scope.launch {
+            runBidding(g)
+            g.gameType = activeGameType
+            g.state = State.RUNNING
+
+            activeNetwork = networks[g.gameType]
+
+            // Now signal playing phase
+            broadcastToAll(ServerMessage.GameStarted)
+
             runGameLoop()
         }
+    }
+
+    private suspend fun runBidding(g: Game) {
+        // Determine player order starting from g.activePlayer (circular)
+        val allIndices = PlayerIndex.entries
+        val startPos = allIndices.indexOf(g.activePlayer.playerIndex)
+        val order = (0 until 4).map { allIndices[(startPos + it) % 4] }
+
+        for (playerIndex in order) {
+            if (playerIndex in aiSlots) {
+                // AI bid: delay then decide based on Unter count
+                delay(500)
+                val player = g.player.first { it.playerIndex == playerIndex }
+                val unterCount = player.cards.count { it.value == Value.UNTER }
+                val bid = if (unterCount >= 2) "WENZ" else "MUCK"
+                broadcastToAll(ServerMessage.BidUpdate(playerIndex.value, bid))
+                if (bid == "WENZ") {
+                    activeGameType = GameType.WENZ
+                    return
+                }
+            } else {
+                // Human bid: send request and wait
+                val connected = getPlayer(playerIndex) ?: continue
+                connected.session.sendMessage(ServerMessage.BidRequest(listOf("MUCK", "WENZ")))
+
+                val bid = waitForBid(playerIndex)
+                broadcastToAll(ServerMessage.BidUpdate(playerIndex.value, bid))
+                if (bid == "WENZ") {
+                    activeGameType = GameType.WENZ
+                    return
+                }
+            }
+        }
+
+        // All passed — play Muck
+        activeGameType = GameType.MUCK
+    }
+
+    private suspend fun waitForBid(expectedIndex: PlayerIndex): String {
+        while (true) {
+            val (fromIndex, bid) = bidChannel.receive()
+            if (fromIndex != expectedIndex) continue
+            return bid
+        }
+    }
+
+    fun submitBid(playerIndex: PlayerIndex, gameType: String) {
+        if (state != RoomState.PLAYING) return
+        bidChannel.trySend(playerIndex to gameType)
     }
 
     private suspend fun runGameLoop() {
@@ -134,7 +214,7 @@ class GameRoom(val code: String, private val network: NeuralNetwork?) {
         // Delay so the last card/trick is visible before game over
         delay(1500)
 
-        // Game over
+        // Game over — compute match scores
         state = RoomState.FINISHED
         val scores = g.calculateScore()
         val mScore = scores[TeamIndex.M] ?: 0
@@ -145,10 +225,19 @@ class GameRoom(val code: String, private val network: NeuralNetwork?) {
             else -> "draw"
         }
 
+        val gamePoints = if (activeGameType == GameType.WENZ) 3 else 2
+        if (winningTeam != "draw") {
+            matchScores[winningTeam] = (matchScores[winningTeam] ?: 0) + gamePoints
+        }
+        val matchWinner = matchScores.entries.firstOrNull { it.value >= 21 }?.key
+
         broadcastToAll(ServerMessage.GameOver(
             scores = mapOf("M" to mScore, "D" to dScore),
             winningTeam = winningTeam,
-            players = buildGamePlayerInfos()
+            players = buildGamePlayerInfos(),
+            gamePoints = gamePoints,
+            matchScores = matchScores.toMap(),
+            matchWinner = matchWinner
         ))
     }
 
@@ -161,8 +250,8 @@ class GameRoom(val code: String, private val network: NeuralNetwork?) {
             BoardCardDto(c.toDto(), p.playerIndex.value, getPlayerName(p.playerIndex))
         }
 
-        if (network != null) {
-            val agent = RLAgent(player, g, network)
+        if (activeNetwork != null) {
+            val agent = RLAgent(player, g, activeNetwork!!)
             val transfer = agent.doMove()
             card = transfer.cards.first()
             step(g, transfer)
@@ -180,7 +269,7 @@ class GameRoom(val code: String, private val network: NeuralNetwork?) {
         if (g.board.cards.isEmpty() && boardBeforeStep.size == 3) {
             val fullBoard = boardBeforeStep + BoardCardDto(card.toDto(), playerIndex.value, getPlayerName(playerIndex))
             broadcastGameState(boardOverride = fullBoard)
-            delay(1200)
+            delay(2500)
         }
 
         checkTrickEnd(g)
@@ -224,7 +313,7 @@ class GameRoom(val code: String, private val network: NeuralNetwork?) {
             if (g.board.cards.isEmpty() && boardBeforeStep.size == 3) {
                 val fullBoard = boardBeforeStep + BoardCardDto(card.toDto(), fromIndex.value, getPlayerName(fromIndex))
                 broadcastGameState(boardOverride = fullBoard)
-                delay(1200)
+                delay(2500)
             }
 
             checkTrickEnd(g)
@@ -291,7 +380,9 @@ class GameRoom(val code: String, private val network: NeuralNetwork?) {
                 scores = mapOf("M" to (scores[TeamIndex.M] ?: 0), "D" to (scores[TeamIndex.D] ?: 0)),
                 activePlayerIndex = g.activePlayer.playerIndex.value,
                 round = round.coerceIn(0, 5),
-                players = buildGamePlayerInfos()
+                players = buildGamePlayerInfos(),
+                matchScores = matchScores.toMap(),
+                gameType = activeGameType.name
             ))
         }
     }
@@ -340,13 +431,13 @@ object RoomManager {
     private val rooms = ConcurrentHashMap<String, GameRoom>()
     private val chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
-    fun createRoom(network: NeuralNetwork?): GameRoom {
+    fun createRoom(networks: Map<GameType, NeuralNetwork?>): GameRoom {
         var code: String
         do {
             code = (1..4).map { chars.random() }.joinToString("")
         } while (rooms.containsKey(code))
 
-        val room = GameRoom(code, network)
+        val room = GameRoom(code, networks)
         rooms[code] = room
         return room
     }

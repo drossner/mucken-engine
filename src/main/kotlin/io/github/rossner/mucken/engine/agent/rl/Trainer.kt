@@ -18,6 +18,7 @@ import kotlin.random.Random
  */
 class Trainer(
     private val network: NeuralNetwork,
+    private val gameType: GameType = GameType.MUCK,
     private val learningRate: Double = 0.001,
     private val weightDecay: Double = 0.0001,
     var diagnosticsEnabled: Boolean = false,
@@ -161,7 +162,7 @@ class Trainer(
     ): GameResult? {
         val game = initGame(randStart = true)
         step(game, StateTransfer.InitTransfer)
-        game.gameType = GameType.MUCK
+        game.gameType = gameType
         game.state = State.RUNNING
 
         // Create agents
@@ -267,7 +268,7 @@ class Trainer(
         for (i in 1..numGames) {
             val game = initGame(randStart = true)
             step(game, StateTransfer.InitTransfer)
-            game.gameType = GameType.MUCK
+            game.gameType = gameType
             game.state = State.RUNNING
 
             val agents = mapOf<PlayerIndex, Any>(

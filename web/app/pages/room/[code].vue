@@ -41,9 +41,42 @@
       <p v-if="error" style="color: var(--danger);">{{ error }}</p>
     </div>
 
+    <!-- Bidding phase -->
+    <div v-else-if="phase === 'bidding'" class="bidding-phase">
+      <h2>Spielansage</h2>
+      <p style="opacity: 0.7;">Wer will Wenz spielen?</p>
+
+      <!-- Bid history -->
+      <div class="bid-log">
+        <div v-for="b in biddingHistory" :key="b.playerIndex" class="bid-entry">
+          <span class="bid-player">{{ playerNameByIndex(b.playerIndex) }}:</span>
+          <span :class="b.declaredType === 'WENZ' ? 'bid-wenz' : 'bid-muck'">
+            {{ b.declaredType === 'WENZ' ? 'Wenz!' : 'Weiter' }}
+          </span>
+        </div>
+      </div>
+
+      <!-- Human's turn -->
+      <div v-if="isBiddingTurn" class="bid-buttons">
+        <button class="btn btn-secondary" @click="declareBid('MUCK')">Weiter</button>
+        <button class="btn btn-primary" @click="declareBid('WENZ')">Wenz!</button>
+      </div>
+      <p v-else style="opacity: 0.6; font-style: italic;">Warte auf Ansage...</p>
+
+      <!-- Show hand (view only, no playing) -->
+      <div class="hand">
+        <PlayingCard v-for="card in biddingHand" :key="card.color + card.value" :card="card" />
+      </div>
+    </div>
+
     <!-- Playing phase -->
     <div v-else-if="phase === 'playing' && gameState">
-      <ScoreBoard :scores="gameState.scores" />
+      <ScoreBoard :scores="gameState.scores" :match-scores="gameState.matchScores" />
+      <div style="text-align: center;">
+        <span class="game-type-badge" :class="gameState.gameType === 'WENZ' ? 'game-type-wenz' : 'game-type-muck'">
+          {{ gameState.gameType }}
+        </span>
+      </div>
 
       <PlayerSlots
         :players="gameState.players"
@@ -58,7 +91,7 @@
         {{ isMyTurn ? 'Du bist dran! Spiel eine Karte.' : `Warte auf ${activePlayerName}...` }}
       </div>
 
-      <GameBoard :board="gameState.board" />
+      <GameBoard :board="gameState.board" :my-player-index="myPlayerIndex ?? 0" />
 
       <CardHand
         :hand="gameState.hand"
@@ -74,12 +107,12 @@
     <div v-else-if="phase === 'finished' && gameOver" class="game-over">
       <h2>Spiel vorbei!</h2>
       <div class="result">
-        <ScoreBoard :scores="gameOver.scores" />
+        <ScoreBoard :scores="gameOver.scores" :match-scores="gameOver.matchScores" />
         <p v-if="gameOver.winningTeam === 'draw'" style="margin-top: 1rem;">
-          Unentschieden!
+          Unentschieden! ({{ gameOver.gamePoints }} Punkte)
         </p>
         <p v-else style="margin-top: 1rem;">
-          {{ winMessage }}
+          {{ winMessage }} (+{{ gameOver.gamePoints }} Matchpunkte)
         </p>
       </div>
 
@@ -91,9 +124,22 @@
         </div>
       </div>
 
-      <button class="btn btn-primary" style="margin-top: 2rem;" @click="goHome">
-        Neues Spiel
-      </button>
+      <!-- Match continues or match won -->
+      <div v-if="!gameOver.matchWinner" style="margin-top: 2rem;">
+        <div class="match-score">
+          Match: M {{ gameOver.matchScores.M ?? 0 }} – D {{ gameOver.matchScores.D ?? 0 }} (Ziel: 21)
+        </div>
+        <button v-if="isHost" class="btn btn-primary" style="margin-top: 1rem;" @click="startGame">
+          Nächstes Spiel
+        </button>
+        <p v-else class="waiting-text" style="margin-top: 1rem;">Warte auf Host...</p>
+      </div>
+      <div v-else style="margin-top: 2rem;">
+        <h3>Team {{ gameOver.matchWinner }} gewinnt den Match!</h3>
+        <button class="btn btn-primary" style="margin-top: 1rem;" @click="goHome">
+          Neues Spiel
+        </button>
+      </div>
     </div>
 
     <!-- Loading -->
@@ -108,7 +154,8 @@ const {
   phase, roomCode, myPlayerIndex, isHost,
   lobbyPlayers, gameState, validCards, isMyTurn,
   gameOver, error,
-  startGame, playCard, switchSeat, disconnect
+  biddingHand, isBiddingTurn, biddingHistory,
+  startGame, playCard, switchSeat, declareBid, disconnect
 } = useGameSocket()
 
 const router = useRouter()
@@ -136,6 +183,19 @@ const winMessage = computed(() => {
   const won = gameOver.value.winningTeam === myTeam.value
   return won ? 'Dein Team hat gewonnen!' : 'Dein Team hat verloren.'
 })
+
+function playerNameByIndex(index: number): string {
+  // Try from gameState players first, then biddingHistory context
+  const gs = gameState.value
+  if (gs) {
+    const p = gs.players.find(p => p.index === index)
+    if (p) return p.name
+  }
+  // Fallback: lobby or AI name
+  const lp = lobbyPlayers.value.find(p => p.index === index)
+  if (lp) return lp.name
+  return `KI ${index}`
+}
 
 function goHome() {
   disconnect()

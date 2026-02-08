@@ -33,6 +33,8 @@ export interface GameState {
   activePlayerIndex: number
   round: number
   players: GamePlayerInfo[]
+  matchScores: Record<string, number>
+  gameType: string
 }
 
 export interface TrickWon {
@@ -46,12 +48,18 @@ export interface GameOver {
   scores: Record<string, number>
   winningTeam: string
   players: GamePlayerInfo[]
+  gamePoints: number
+  matchScores: Record<string, number>
+  matchWinner: string | null
 }
 
 type ServerMessage =
   | { type: 'room_created'; roomCode: string; playerIndex: number }
   | { type: 'room_joined'; roomCode: string; playerIndex: number }
   | { type: 'lobby_update'; players: PlayerInfo[]; hostIndex: number }
+  | { type: 'bidding_started'; hand: CardDto[] }
+  | { type: 'bid_request'; validBids: string[] }
+  | { type: 'bid_update'; playerIndex: number; declaredType: string }
   | { type: 'game_started' }
   | { type: 'game_state' } & GameState
   | { type: 'your_turn'; validCards: CardDto[] }
@@ -73,7 +81,17 @@ const gameOver = ref<GameOver | null>(null)
 const lastTrickWon = ref<TrickWon | null>(null)
 const lastCardPlayed = ref<{ playerIndex: number; playerName: string; card: CardDto } | null>(null)
 const error = ref<string | null>(null)
-const phase = ref<'landing' | 'lobby' | 'playing' | 'finished'>('landing')
+const phase = ref<'landing' | 'lobby' | 'bidding' | 'playing' | 'finished'>('landing')
+
+// Bidding state
+const biddingHand = ref<CardDto[]>([])
+const isBiddingTurn = ref(false)
+const biddingValidBids = ref<string[]>([])
+const biddingHistory = ref<Array<{ playerIndex: number; declaredType: string }>>([])
+
+// Match state
+const matchScores = ref<Record<string, number>>({ M: 0, D: 0 })
+const matchWinner = ref<string | null>(null)
 
 let ws: WebSocket | null = null
 
@@ -130,11 +148,32 @@ export function useGameSocket() {
         isHost.value = msg.hostIndex === myPlayerIndex.value
         break
 
+      case 'bidding_started':
+        biddingHand.value = msg.hand
+        biddingHistory.value = []
+        isBiddingTurn.value = false
+        biddingValidBids.value = []
+        phase.value = 'bidding'
+        break
+
+      case 'bid_request':
+        biddingValidBids.value = msg.validBids
+        isBiddingTurn.value = true
+        break
+
+      case 'bid_update':
+        biddingHistory.value.push({ playerIndex: msg.playerIndex, declaredType: msg.declaredType })
+        isBiddingTurn.value = false
+        break
+
       case 'game_started':
         phase.value = 'playing'
         gameOver.value = null
         validCards.value = []
         isMyTurn.value = false
+        biddingHand.value = []
+        biddingHistory.value = []
+        isBiddingTurn.value = false
         break
 
       case 'game_state':
@@ -144,7 +183,12 @@ export function useGameSocket() {
           scores: msg.scores,
           activePlayerIndex: msg.activePlayerIndex,
           round: msg.round,
-          players: msg.players
+          players: msg.players,
+          matchScores: msg.matchScores,
+          gameType: msg.gameType
+        }
+        if (msg.matchScores) {
+          matchScores.value = msg.matchScores
         }
         break
 
@@ -171,7 +215,16 @@ export function useGameSocket() {
         break
 
       case 'game_over':
-        gameOver.value = msg
+        gameOver.value = {
+          scores: msg.scores,
+          winningTeam: msg.winningTeam,
+          players: msg.players,
+          gamePoints: msg.gamePoints,
+          matchScores: msg.matchScores,
+          matchWinner: msg.matchWinner
+        }
+        matchScores.value = msg.matchScores
+        matchWinner.value = msg.matchWinner
         phase.value = 'finished'
         isMyTurn.value = false
         validCards.value = []
@@ -222,6 +275,10 @@ export function useGameSocket() {
     send({ type: 'switch_seat', targetIndex })
   }
 
+  function declareBid(gameType: string) {
+    send({ type: 'declare_bid', gameType })
+  }
+
   function disconnect() {
     ws?.close()
     ws = null
@@ -231,6 +288,12 @@ export function useGameSocket() {
     myPlayerIndex.value = null
     gameState.value = null
     gameOver.value = null
+    biddingHand.value = []
+    biddingHistory.value = []
+    isBiddingTurn.value = false
+    biddingValidBids.value = []
+    matchScores.value = { M: 0, D: 0 }
+    matchWinner.value = null
   }
 
   return {
@@ -247,11 +310,18 @@ export function useGameSocket() {
     lastCardPlayed: readonly(lastCardPlayed),
     error: readonly(error),
     phase: readonly(phase),
+    biddingHand: readonly(biddingHand),
+    isBiddingTurn: readonly(isBiddingTurn),
+    biddingValidBids: readonly(biddingValidBids),
+    biddingHistory: readonly(biddingHistory),
+    matchScores: readonly(matchScores),
+    matchWinner: readonly(matchWinner),
     createRoom,
     joinRoom,
     startGame,
     playCard,
     switchSeat,
+    declareBid,
     disconnect
   }
 }

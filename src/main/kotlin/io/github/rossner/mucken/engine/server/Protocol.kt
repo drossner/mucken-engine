@@ -32,6 +32,10 @@ sealed class ClientMessage {
     @Serializable
     @SerialName("switch_seat")
     data class SwitchSeat(val targetIndex: Int) : ClientMessage()
+
+    @Serializable
+    @SerialName("declare_bid")
+    data class DeclareBid(val gameType: String) : ClientMessage()  // "MUCK" or "WENZ"
 }
 
 // ── Server → Client messages ──────────────────────────────────────────
@@ -54,6 +58,18 @@ sealed class ServerMessage {
     ) : ServerMessage()
 
     @Serializable
+    @SerialName("bidding_started")
+    data class BiddingStarted(val hand: List<CardDto>) : ServerMessage()
+
+    @Serializable
+    @SerialName("bid_request")
+    data class BidRequest(val validBids: List<String>) : ServerMessage()
+
+    @Serializable
+    @SerialName("bid_update")
+    data class BidUpdate(val playerIndex: Int, val declaredType: String) : ServerMessage()
+
+    @Serializable
     @SerialName("game_started")
     data object GameStarted : ServerMessage()
 
@@ -65,7 +81,9 @@ sealed class ServerMessage {
         val scores: Map<String, Int>,
         val activePlayerIndex: Int,
         val round: Int,
-        val players: List<GamePlayerInfo>
+        val players: List<GamePlayerInfo>,
+        val matchScores: Map<String, Int>,
+        val gameType: String
     ) : ServerMessage()
 
     @Serializable
@@ -94,7 +112,10 @@ sealed class ServerMessage {
     data class GameOver(
         val scores: Map<String, Int>,
         val winningTeam: String,
-        val players: List<GamePlayerInfo>
+        val players: List<GamePlayerInfo>,
+        val gamePoints: Int,
+        val matchScores: Map<String, Int>,
+        val matchWinner: String?
     ) : ServerMessage()
 
     @Serializable
