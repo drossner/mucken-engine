@@ -20,17 +20,22 @@ fun main() {
     println()
 
     // Training
-    println("=== Training (16 workers, 64 games/batch, 70% self-play, 30% vs random) ===")
     val totalGames = 5_000_000
     val checkpoints = 1000
     val gamesPerCheckpoint = totalGames / checkpoints
 
+    val workers = 16
+    val gamesPerPatch = 512
+    val randomRatio = 0.3
+
+    println("=== Training ($workers workers, $gamesPerPatch games/batch, ${(1-randomRatio)*10}% self-play, ${randomRatio*10}% vs random) ===")
+
     for (checkpoint in 1..checkpoints) {
         trainer.train(
             numGames = gamesPerCheckpoint,
-            numWorkers = 16,
-            gamesPerBatch = 512,
-            vsRandomRatio = 0.3,
+            numWorkers = workers,
+            gamesPerBatch = gamesPerPatch,
+            vsRandomRatio = randomRatio,
             logEvery = gamesPerCheckpoint
         )
 
