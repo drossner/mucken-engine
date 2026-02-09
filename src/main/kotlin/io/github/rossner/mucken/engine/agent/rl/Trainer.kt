@@ -13,11 +13,12 @@ import kotlin.random.Random
  * Trains the neural network using REINFORCE with:
  * - Adam optimizer
  * - Reward baseline subtraction (reduces gradient variance)
- * - Mixed training: self-play + games vs random
+ * - Mixed training: self-play + games vs random + games vs baseline model
  * - Parallel game simulation (multithreading)
  */
 class Trainer(
     private val network: NeuralNetwork,
+    private val baselineModel: NeuralNetwork? = null,
     private val gameType: GameType = GameType.MUCK,
     private val learningRate: Double = 0.001,
     private val weightDecay: Double = 0.0001,
@@ -31,6 +32,14 @@ class Trainer(
     var teamDWins = 0
         private set
 
+    /** Stats per opponent type */
+    var gamesVsRandom = 0
+        private set
+    var gamesVsBaseline = 0
+        private set
+    var gamesSelfPlay = 0
+        private set
+
     /** Last diagnostics string (populated when diagnosticsEnabled = true) */
     var lastDiagnostics: String = ""
         private set
@@ -38,6 +47,13 @@ class Trainer(
     /** Running average of rewards (baseline for variance reduction) */
     private var rewardBaseline = 0.0
     private val baselineDecay = 0.99  // exponential moving average
+
+    /** Opponent type for training games */
+    private enum class OpponentType {
+        RANDOM,      // vs RandomAgent
+        BASELINE,    // vs baseline model
+        SELF_PLAY    // vs current network
+    }
 
     /**
      * Result from playing one game: the decisions and raw reward (before baseline).
@@ -53,7 +69,8 @@ class Trainer(
      * @param numGames Total games to play
      * @param numWorkers Number of parallel worker threads
      * @param gamesPerBatch Games per batch (split across workers). After each batch, gradients are applied.
-     * @param vsRandomRatio Fraction of games played vs random (0.0 = pure self-play, 1.0 = all vs random)
+     * @param vsRandomRatio Fraction of games played vs random
+     * @param vsBaselineRatio Fraction of games played vs baseline model (if provided)
      * @param logEvery Print progress every N games
      */
     fun train(
@@ -61,17 +78,26 @@ class Trainer(
         numWorkers: Int = 16,
         gamesPerBatch: Int = 64,
         vsRandomRatio: Double = 0.3,
+        vsBaselineRatio: Double = 0.25,
         logEvery: Int = 1000
     ) {
         var trained = 0
         while (trained < numGames) {
             val currentBatch = minOf(gamesPerBatch, numGames - trained)
-            trainBatch(currentBatch, numWorkers, vsRandomRatio)
+            trainBatch(currentBatch, numWorkers, vsRandomRatio, vsBaselineRatio)
             trained += currentBatch
 
             if (logEvery > 0 && trained % logEvery < gamesPerBatch) {
                 val winRate = if (gamesPlayed > 0) teamMWins.toDouble() / gamesPlayed * 100 else 0.0
-                println("Games: $gamesPlayed | M wins: ${String.format("%.1f", winRate)}% | baseline: ${String.format("%.2f", rewardBaseline)}")
+                val mixStr = buildString {
+                    append("${String.format("%.0f", (vsRandomRatio * 100))}% random")
+                    if (baselineModel != null && vsBaselineRatio > 0) {
+                        append(", ${String.format("%.0f", (vsBaselineRatio * 100))}% baseline")
+                    }
+                    val selfPlayPct = 100 - (vsRandomRatio * 100) - (if (baselineModel != null) vsBaselineRatio * 100 else 0.0)
+                    append(", ${String.format("%.0f", selfPlayPct)}% self")
+                }
+                println("Games: $gamesPlayed | M wins: ${String.format("%.1f", winRate)}% | baseline: ${String.format("%.2f", rewardBaseline)} | mix: $mixStr")
             }
         }
     }
@@ -80,7 +106,7 @@ class Trainer(
      * Play a batch of games in parallel, then apply accumulated gradients once.
      * Each worker plays multiple games back-to-back, minimizing coroutine overhead.
      */
-    private fun trainBatch(totalGames: Int, numWorkers: Int, vsRandomRatio: Double) {
+    private fun trainBatch(totalGames: Int, numWorkers: Int, vsRandomRatio: Double, vsBaselineRatio: Double) {
         // Divide games across workers
         val gamesPerWorker = totalGames / numWorkers
         val remainder = totalGames % numWorkers
@@ -92,8 +118,15 @@ class Trainer(
                     val count = gamesPerWorker + if (workerIndex < remainder) 1 else 0
                     val results = mutableListOf<GameResult>()
                     repeat(count) {
-                        val vsRandom = random.nextDouble() < vsRandomRatio
-                        playOneGame(vsRandom)?.let { results.add(it) }
+                        // Select opponent type based on ratios
+                        val roll = random.nextDouble()
+                        val opponentType = when {
+                            roll < vsRandomRatio -> OpponentType.RANDOM
+                            roll < vsRandomRatio + vsBaselineRatio && baselineModel != null -> OpponentType.BASELINE
+                            else -> OpponentType.SELF_PLAY
+                        }
+
+                        playOneGame(opponentType)?.let { results.add(it) }
                     }
                     results
                 }
@@ -151,32 +184,47 @@ class Trainer(
      *
      * Combined: reward = roundWeight * roundReward + gameWeight * gameReward
      *
-     * @param vsRandom If true, opponents are RandomAgent. If false, self-play.
-     * @param roundWeight How much to weight per-round feedback (default 0.7)
-     * @param gameWeight How much to weight game outcome feedback (default 0.3)
+     * @param opponentType Type of opponent (RANDOM, BASELINE, or SELF_PLAY)
+     * @param roundWeight How much to weight per-round feedback (default 0.0)
+     * @param gameWeight How much to weight game outcome feedback (default 1.0)
      */
     private fun playOneGame(
-        vsRandom: Boolean,
-        roundWeight: Double = 0.6,
-        gameWeight: Double = 0.4
+        opponentType: OpponentType,
+        roundWeight: Double = 0.0,
+        gameWeight: Double = 1.0
     ): GameResult? {
         val game = initGame(randStart = true)
         step(game, StateTransfer.InitTransfer)
         game.gameType = gameType
         game.state = State.RUNNING
 
+        // Track stats
+        when (opponentType) {
+            OpponentType.RANDOM -> gamesVsRandom++
+            OpponentType.BASELINE -> gamesVsBaseline++
+            OpponentType.SELF_PLAY -> gamesSelfPlay++
+        }
+
         // Create agents
         val rlAgents = mutableListOf<RLAgent>()
         val agents = mutableMapOf<PlayerIndex, Any>()
 
         for (player in game.player) {
-            val isRlPlayer = !vsRandom || player.playerIndex.value % 2 == 0
-            if (isRlPlayer) {
+            // Team M (players A=0, C=2) always uses current network for training
+            val isTeamM = player.playerIndex.value % 2 == 0
+
+            if (isTeamM) {
+                // Training players - always use current network
                 val rl = RLAgent(player, game, network, random)
                 rlAgents.add(rl)
                 agents[player.playerIndex] = rl
             } else {
-                agents[player.playerIndex] = RandomAgent(player, game)
+                // Opponent players - depends on opponent type
+                agents[player.playerIndex] = when (opponentType) {
+                    OpponentType.RANDOM -> RandomAgent(player, game)
+                    OpponentType.BASELINE -> RLAgent(player, game, baselineModel!!, random)
+                    OpponentType.SELF_PLAY -> RLAgent(player, game, network, random)
+                }
             }
         }
 
@@ -294,6 +342,45 @@ class Trainer(
         }
 
         return (rlWins.toDouble() + (draws / 2)) / numGames
+    }
+
+    /**
+     * Evaluate two networks head-to-head.
+     * network1 plays Team M (players A & C), network2 plays Team D (players B & D).
+     * Returns win rate of network1.
+     */
+    fun evaluateHeadToHead(network1: NeuralNetwork, network2: NeuralNetwork, numGames: Int): Double {
+        var network1Wins = 0
+        var draws = 0
+
+        for (i in 1..numGames) {
+            val game = initGame(randStart = true)
+            step(game, StateTransfer.InitTransfer)
+            game.gameType = gameType
+            game.state = State.RUNNING
+
+            val agents = mapOf<PlayerIndex, Any>(
+                PlayerIndex.A to RLAgent(game.player.first { it.playerIndex == PlayerIndex.A }, game, network1, random),
+                PlayerIndex.B to RLAgent(game.player.first { it.playerIndex == PlayerIndex.B }, game, network2, random),
+                PlayerIndex.C to RLAgent(game.player.first { it.playerIndex == PlayerIndex.C }, game, network1, random),
+                PlayerIndex.D to RLAgent(game.player.first { it.playerIndex == PlayerIndex.D }, game, network2, random)
+            )
+
+            while (game.state == State.RUNNING) {
+                val agent = agents[game.activePlayer.playerIndex]!!
+                val moved = when (agent) {
+                    is RLAgent -> playValidMove(game) { agent.doMove() }
+                    else -> null
+                }
+                if (moved == null) break
+            }
+
+            val mScore = game.calculateScore()[TeamIndex.M] ?: 0
+            if (mScore > 60) network1Wins++
+            else if (mScore == 60) draws++
+        }
+
+        return (network1Wins.toDouble() + (draws / 2)) / numGames
     }
 
     // --- Gradient utilities ---
