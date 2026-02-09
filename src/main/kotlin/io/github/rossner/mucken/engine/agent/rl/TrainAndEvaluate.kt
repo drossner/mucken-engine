@@ -72,7 +72,7 @@ fun main(args: Array<String>) {
         network = network,
         baselineModel = originalNetwork,
         gameType = gameType,
-        learningRate = 0.001,
+        learningRate = 0.0005,
         weightDecay = 0.0001,
         diagnosticsEnabled = true
     )
@@ -92,7 +92,7 @@ fun main(args: Array<String>) {
     println()
 
     // Training
-    val totalGames = 3_000_000
+    val totalGames = 2_000_000
     val checkpoints = 200
     val gamesPerCheckpoint = totalGames / checkpoints
 
