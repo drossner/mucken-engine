@@ -15,7 +15,7 @@ fun isValidMove(game: Game, newCard: Card, player: Player, shallow: Boolean = fa
     // step 3: return false
 
     return (isPlayedCardTrumpf && isTrumpfPlayed) ||
-            (!isTrumpfPlayed && colorPlayed == newCard.color) ||
+            (!isTrumpfPlayed && colorPlayed == newCard.color && !isPlayedCardTrumpf) ||
             !shallow && player.cards.all { !isValidMove(game, it, player, true) }
 
 }

@@ -1,0 +1,29 @@
+# fly.toml app configuration file generated for mucken on 2026-02-08T14:34:53+01:00
+#
+# See https://fly.io/docs/reference/configuration/ for information about how to use this file.
+#
+
+app = 'mucken'
+primary_region = 'ams'
+
+[build]
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = 'suspend'
+  auto_start_machines = true
+  min_machines_running = 0
+
+[checks]
+  [checks.alive]
+    port = 8080
+    type = 'http'
+    interval = '30s'
+    timeout = '5s'
+    path = '/'
+
+[[vm]]
+  size = 'shared-cpu-1x'
+  memory = '256mb'
+  count = 1

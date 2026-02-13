@@ -1,0 +1,9 @@
+.git
+.gradle
+build
+web/node_modules
+web/.nuxt
+web/.output
+checkpoints
+*.iml
+.idea
