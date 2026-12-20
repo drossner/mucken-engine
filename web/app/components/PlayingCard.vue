@@ -1,11 +1,17 @@
 <template>
-  <div
+  <component
+    :is="interactive ? 'button' : 'div'"
+    :type="interactive ? 'button' : undefined"
     class="playing-card"
+    :aria-label="faceDown ? 'Verdeckte Karte' : cardLabel(card)"
+    :aria-disabled="interactive && !playable ? true : undefined"
+    :aria-description="description"
+    :title="description"
     :class="[
       `color-${card.color}`,
       { playable, 'face-down': faceDown, 'is-face-card': isFaceCard, hinted }
     ]"
-    @click="playable && $emit('play')"
+    @click="activate"
   >
     <template v-if="!faceDown">
       <div class="card-corner top-left">
@@ -20,22 +26,31 @@
         <SuitIcon :suit="card.color" :size="14" />
       </div>
     </template>
-  </div>
+  </component>
 </template>
 
 <script setup lang="ts">
 import type { CardDto } from '~/composables/useGameSocket'
+import { cardLabel } from '~/utils/cards'
 
 const props = defineProps<{
   card: CardDto
   playable?: boolean
   faceDown?: boolean
   hinted?: boolean
+  interactive?: boolean
+  description?: string
 }>()
 
-defineEmits<{
+const emit = defineEmits<{
   play: []
+  explain: [message: string]
 }>()
+
+function activate() {
+  if (props.playable) emit('play')
+  else if (props.description) emit('explain', props.description)
+}
 
 const isFaceCard = computed(() =>
   ['UNTER', 'OBER', 'KOENIG'].includes(props.card.value)

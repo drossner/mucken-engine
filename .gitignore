@@ -43,3 +43,5 @@ bin/
 /checkpoints/
 /network_visualization.html
 /src/main/resources/static/
+/web/test-results/
+/web/playwright-report/

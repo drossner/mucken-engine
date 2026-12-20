@@ -71,6 +71,8 @@ fun step(game: Game, stateTransfer: StateTransfer): Pair<Game, List<StateTransfe
                 game.board.cards.addFirst(firstCard)
                 game.scoreStacks[currentOwner.teamIndex]!!.cards.addAll(game.board.cards.map { it.first })
                 game.board.cards.clear()
+                // Preserve the winner even on the final trick (for results and replays).
+                game.activePlayer = currentOwner
 
                 // check if game is over and make a state transition
                 if(game.scoreStacks.values.sumOf { it.cards.size } >= Value.entries.size * Color.entries.size) {
@@ -79,7 +81,6 @@ fun step(game: Game, stateTransfer: StateTransfer): Pair<Game, List<StateTransfe
                 }
 
                 // owner of the board is the new active player
-                game.activePlayer = currentOwner
                 return Pair(game, listOf(StateTransfer.PromptTransfer(game.activePlayer.playerIndex, game.state)))
 
 

@@ -23,6 +23,32 @@ body {
   min-height: 100dvh;
 }
 
+button, input, select { font: inherit; }
+button { color: inherit; }
+:focus-visible { outline: 3px solid var(--accent-hover); outline-offset: 4px; }
+.playing-card { padding: 0; font-family: inherit; flex-shrink: 0; }
+.playing-card[aria-disabled="true"] { cursor: help; }
+.seat-card { color: var(--text); font: inherit; text-align: center; }
+.seat-card:disabled { cursor: default; }
+.room-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-bottom: 1rem; }
+.room-toolbar > span { margin-right: auto; }
+.help-text { text-align: center; line-height: 1.6; margin: .75rem 0; }
+.error-message { color: #ffe2dc; background: #732b24; border: 1px solid #e8a399; padding: 1rem; border-radius: 8px; margin: 1rem 0; }
+.rules-guide { text-align: left; width: min(100%, 760px); margin: 1.5rem auto; }
+summary { cursor: pointer; font-weight: 600; min-height: 44px; }
+.rules-content p, .trick-review p { line-height: 1.7; margin: .75rem 0; }
+.rules-content h3 { margin-top: 1rem; color: var(--accent-hover); }
+.trick-review { margin: 1.5rem 0; }
+.review-cards { display: flex; gap: .5rem; justify-content: center; flex-wrap: wrap; margin-top: 1rem; }
+.hint-explanation { line-height: 1.6; margin: 1rem auto; max-width: 700px; }
+.share-fallback { display: block; margin-bottom: 1rem; }
+.setting-row select { width: auto; max-width: 65%; }
+select option { background: var(--bg); color: var(--text); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+
 .container {
   max-width: 960px;
   margin: 0 auto;
@@ -326,6 +352,10 @@ body {
 .hand .playing-card:last-child {
   margin-right: 0; /* No overlap on last card */
 }
+.hand .playing-card:focus-visible {
+  z-index: 20;
+  transform: translateY(-8px);
+}
 .hand .playing-card:hover,
 .hand .playing-card.playable:hover,
 .hand .playing-card.hinted {
@@ -438,6 +468,7 @@ body {
   margin-bottom: 0.25rem;
 }
 .seat-player-name {
+  overflow-wrap: anywhere;
   font-weight: 600;
   font-size: 1rem;
 }
@@ -648,4 +679,14 @@ body {
   .card-corner svg { width: 13px; height: 13px; }
   .landing h1 { font-size: 2rem; }
   .seat-grid { gap: 0.5rem; }
+}
+
+@media (max-width: 360px) {
+  :root { --card-w: 64px; --card-h: 96px; --hand-overlap: -20px; }
+  .landing { padding: .75rem; }
+  .game-over { padding: 1rem 0; }
+}
+
+@media (pointer: coarse) {
+  .btn, .btn-sm { min-height: 44px; }
 }

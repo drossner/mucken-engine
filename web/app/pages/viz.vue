@@ -162,11 +162,11 @@ const sortedOutputPreference = computed(() => {
   return biases
     .map((bias, i) => ({
       index: i,
-      color: COLORS[Math.floor(i / 6)],
-      value: VALUES[i % 6],
-      colorLong: COLOR_LONG[COLORS[Math.floor(i / 6)]],
-      valueLong: VALUE_LONG[VALUES[i % 6]],
-      isTrumpf: isTrumpf(COLORS[Math.floor(i / 6)], VALUES[i % 6]),
+      color: COLORS[Math.floor(i / 6)] || 'EICHEL',
+      value: VALUES[i % 6] || 'NEUN',
+      colorLong: COLOR_LONG[COLORS[Math.floor(i / 6)] || 'EICHEL'],
+      valueLong: VALUE_LONG[VALUES[i % 6] || 'NEUN'],
+      isTrumpf: isTrumpf(COLORS[Math.floor(i / 6)] || 'EICHEL', VALUES[i % 6] || 'NEUN'),
       bias,
       normalizedBias: maxAbs > 0 ? bias / maxAbs : 0
     }))
@@ -193,7 +193,7 @@ const channelImportance = computed(() => {
   const importance = new Array(cols).fill(0)
   for (let i = 0; i < rows; i++) {
     for (let j = 0; j < cols; j++) {
-      importance[j] += Math.abs(weights[i * cols + j])
+      importance[j] += Math.abs(weights[i * cols + j] ?? 0)
     }
   }
   const groups = CHANNEL_RANGES.map((range, idx) => {
@@ -222,7 +222,7 @@ function renderHeatmap(canvas: HTMLCanvasElement, layer: NetworkLayer) {
   const maxAbs = weights.reduce((m, v) => Math.max(m, Math.abs(v)), 0)
 
   for (let i = 0; i < rows * cols; i++) {
-    const val = maxAbs > 0 ? weights[i] / maxAbs : 0
+    const val = maxAbs > 0 ? (weights[i] ?? 0) / maxAbs : 0
     const t = val * 0.5 + 0.5
     let r: number, g: number, b: number
     if (t > 0.5) {
@@ -243,14 +243,15 @@ async function loadModel(type: string) {
   loading.value = true
   network.value = null
   try {
-    const apiBase = import.meta.dev ? 'http://localhost:8080' : ''
-    const response = await fetch(`${apiBase}/api/network/${type}`)
+    const response = await fetch(`/api/network/${type}`)
+    if (!response.ok) throw new Error('Modell konnte nicht geladen werden')
     network.value = await response.json() as NetworkData
     await nextTick()
     if (network.value?.layers) {
       for (let i = 0; i < network.value.layers.length; i++) {
         const canvas = canvasRefs[i]
-        if (canvas) renderHeatmap(canvas, network.value.layers[i])
+        const layer = network.value.layers[i]
+        if (canvas && layer) renderHeatmap(canvas, layer)
       }
     }
   } catch {

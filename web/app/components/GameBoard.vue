@@ -47,7 +47,7 @@
 import type { BoardCardDto } from '~/composables/useGameSocket'
 
 const props = defineProps<{
-  board: BoardCardDto[]
+  board: readonly BoardCardDto[]
   myPlayerIndex: number
 }>()
 

@@ -7,11 +7,19 @@
     "dev": "nuxt dev",
     "generate": "nuxt generate",
     "preview": "nuxt preview",
+    "typecheck": "nuxt typecheck",
+    "test": "node --test tests/unit/*.test.mjs",
+    "test:e2e": "playwright test",
     "postinstall": "nuxt prepare"
   },
   "dependencies": {
     "nuxt": "^4.7.1",
     "vue": "^3.5.48",
     "vue-router": "^5.7.6"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "typescript": "^6.0.3",
+    "vue-tsc": "^3.4.4"
   }
 }

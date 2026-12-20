@@ -1,7 +1,7 @@
 <template>
   <!-- Eichel (Acorn) -->
-  <svg v-if="suit === 'EICHEL'" :width="size" :height="size" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"
-       width="66px" height="121px"
+   <svg v-if="suit === 'EICHEL'" :width="size" :height="size" viewBox="0 0 66 121" xmlns="http://www.w3.org/2000/svg"
+        aria-hidden="true"
        preserveAspectRatio="xMidYMid meet">
     <path style="fill:Yellow;stroke:black;" d="M13 21 Q13 1 33 1 L33 52 L13 52 Z" />
     <path style="fill:Red;stroke:black;" d="M33 1 Q53 1 53 21 L53 52 L33 52 Z" />
@@ -31,8 +31,8 @@
   </svg>
 
   <!-- Gruen (Leaf) -->
-  <svg v-else-if="suit === 'GRUEN'" :width="size" :height="size" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"
-       width="66px" height="73px"
+   <svg v-else-if="suit === 'GRUEN'" :width="size" :height="size" viewBox="0 0 66 73" xmlns="http://www.w3.org/2000/svg"
+        aria-hidden="true"
        preserveAspectRatio="xMidYMid meet">
     <path style="fill:#007F00;stroke:black;" d="M35 54 Q34 64 28 68 Q25 69 24 72 Q22 69 25 66 Q33 60 30 54" />
     <path style="fill:none;stroke:black;" d="M33.5 54 Q32.5 64 27.5 66.5" />
@@ -46,16 +46,16 @@
   </svg>
 
   <!-- Herz (Heart) -->
-  <svg v-else-if="suit === 'HERZ'" :width="size" :height="size" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"
-       width="66px" height="64px"
+   <svg v-else-if="suit === 'HERZ'" :width="size" :height="size" viewBox="0 0 66 65" xmlns="http://www.w3.org/2000/svg"
+        aria-hidden="true"
        preserveAspectRatio="xMidYMid meet">
     <path style="fill:#DF0000;stroke:Black;" d="M33 64 Q24 50 12 40 Q1 30.5 1 17 Q1 1 18 1 Q26 1 33 8 Q40 1 48 1 Q65 1 65 17 Q65 30.5 54 40 Q42 50 33 64" />
     <path style="stroke:black;" d="M33 8 L33 64 M35 6.2 L35 61 M37 4.7 L37 58 M39 3.7 L39 55.7 M41 2.8 L41 53.3 M43 2 L43 51 M45 1.5 L45 48.6 M47 1 L47 46.4 M49 1 L49 44.3 M51 1 L51 42.4 M53 1.3 L53 40.5 M55 1.7 L55 38.8 M57 2.5 L57 37 M59 3.7 L59 34.7 M61 5.2 L61 32.3 M63 8 L63 28" />
   </svg>
 
   <!-- Schellen (Bell) -->
-  <svg v-else-if="suit === 'SCHELLEN'" :width="size" :height="size" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"
-       width="66px" height="72px"
+   <svg v-else-if="suit === 'SCHELLEN'" :width="size" :height="size" viewBox="0 0 66 72" xmlns="http://www.w3.org/2000/svg"
+        aria-hidden="true"
        preserveAspectRatio="xMidYMid meet">
     <circle style="stroke:black;fill:#007F00;" cx="33" cy="65" r="5" />
     <path style="stroke:black;" d="M33 65 L33 70" />

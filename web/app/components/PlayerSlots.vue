@@ -19,7 +19,7 @@
 import type { GamePlayerInfo } from '~/composables/useGameSocket'
 
 defineProps<{
-  players: GamePlayerInfo[]
+  players: readonly GamePlayerInfo[]
   activePlayerIndex: number
   myPlayerIndex: number
 }>()

@@ -24,5 +24,6 @@ COPY --from=backend /app/build/libs/*-all.jar app.jar
 COPY --from=backend /app/models/ models/
 EXPOSE 8080
 ENV PORT=8080
-ENV MODEL_PATH=models/rl_final_model.bin
+ENV MODEL_PATH_MUCK=models/rl_muck_model.bin
+ENV MODEL_PATH_WENZ=models/rl_wenz_model.bin
 CMD ["java", "-jar", "app.jar"]

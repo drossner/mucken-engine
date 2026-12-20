@@ -1,8 +1,24 @@
 <template>
   <div class="container">
-    <div v-if="isReconnecting" class="reconnecting-banner">
+    <nav class="room-toolbar" aria-label="Raumaktionen">
+      <span>Raum {{ roomCode || route.params.code }}</span>
+      <button class="btn btn-secondary btn-sm" @click="shareRoom">Einladung kopieren</button>
+      <button class="btn btn-secondary btn-sm" @click="goHome">Raum verlassen</button>
+    </nav>
+    <p v-if="shareMessage" role="status" class="help-text">{{ shareMessage }}</p>
+    <label v-if="shareFallback" class="share-fallback">Einladungslink
+      <input class="input" :value="shareFallback" readonly @focus="($event.target as HTMLInputElement).select()" />
+    </label>
+    <div v-if="isReconnecting" class="reconnecting-banner" role="status">
       Verbindung unterbrochen — versuche erneut zu verbinden...
     </div>
+    <div v-if="error" role="alert" class="error-message">
+      {{ error }}
+      <button v-if="!connected && !isReconnecting && savedRoom()" class="btn btn-secondary btn-sm" @click="retryReconnect">
+        Erneut verbinden
+      </button>
+    </div>
+    <p v-if="remaining !== null" class="help-text">Zugzeit: {{ remaining }} s — danach übernimmt die KI diesen Zug.</p>
     <!-- Lobby phase -->
     <div v-if="phase === 'lobby'" class="lobby">
       <h2>Raum</h2>
@@ -10,7 +26,8 @@
       <p style="opacity: 0.6;">Teile diesen Code mit deinen Mitspielern</p>
 
       <div class="seat-grid">
-        <div
+        <button
+          type="button"
           v-for="seat in seats"
           :key="seat.index"
           class="seat-card"
@@ -19,6 +36,8 @@
             'is-me': seat.player && seat.player.index === myPlayerIndex,
             'is-clickable': !seat.player && seat.index !== myPlayerIndex
           }"
+          :disabled="!!seat.player || busy"
+          :aria-label="`Platz ${seat.index + 1}, Team ${seat.index % 2 === 0 ? 'M' : 'D'}${seat.player ? `, ${seat.player.name}` : ', frei, hierhin wechseln'}`"
           @click="!seat.player && switchSeat(seat.index)"
         >
           <div class="seat-team-badge" :class="seat.index % 2 === 0 ? 'team-M' : 'team-D'">
@@ -33,7 +52,7 @@
           <div v-else class="seat-empty">
             Frei — klicken zum Wechseln
           </div>
-        </div>
+        </button>
       </div>
 
       <!-- Host settings -->
@@ -42,6 +61,7 @@
           <span>Tipps erlaubt:</span>
           <button
             class="btn btn-sm"
+            :disabled="busy"
             :class="hintsAllowed ? 'btn-primary' : 'btn-secondary'"
             @click="setHintsAllowed(!hintsAllowed)"
           >{{ hintsAllowed ? 'Ja' : 'Nein' }}</button>
@@ -50,18 +70,33 @@
           <span>Platz {{ seat + 1 }} KI:</span>
           <button
             class="btn btn-sm"
+            :disabled="busy"
             :class="seatAI[seat] ? 'btn-primary' : 'btn-secondary'"
             @click="setSeatAI(seat, !seatAI[seat])"
           >{{ seatAI[seat] ? 'Schlau' : 'Zufällig' }}</button>
         </div>
+        <label class="setting-row">Zugzeit
+          <select class="input" :value="turnSeconds" :disabled="busy" @change="setRoomSettings(Number(($event.target as HTMLSelectElement).value), pace)">
+            <option :value="0">Ohne Limit</option>
+            <option :value="15">15 Sekunden</option>
+            <option :value="30">30 Sekunden</option>
+            <option :value="60">60 Sekunden</option>
+          </select>
+        </label>
+        <label class="setting-row">Spieltempo
+          <select class="input" :value="pace" :disabled="busy" @change="setRoomSettings(turnSeconds, ($event.target as HTMLSelectElement).value)">
+            <option value="fast">Schnell</option>
+            <option value="normal">Normal</option>
+            <option value="relaxed">Gemütlich</option>
+          </select>
+        </label>
       </div>
 
-      <button v-if="isHost" class="btn btn-primary" @click="startGame">
+      <button v-if="isHost" class="btn btn-primary" :disabled="busy" @click="startGame">
         Spiel starten
       </button>
       <p v-else class="waiting-text">Warte auf Host...</p>
 
-      <p v-if="error" style="color: var(--danger);">{{ error }}</p>
     </div>
 
     <!-- Bidding phase -->
@@ -81,8 +116,8 @@
 
       <!-- Human's turn -->
       <div v-if="isBiddingTurn" class="bid-buttons">
-        <button class="btn btn-secondary" @click="declareBid('MUCK')">Weiter</button>
-        <button class="btn btn-primary" @click="declareBid('WENZ')">Wenz!</button>
+        <button class="btn btn-secondary" :disabled="busy" @click="declareBid('MUCK')">Weiter</button>
+        <button class="btn btn-primary" :disabled="busy" @click="declareBid('WENZ')">Wenz!</button>
       </div>
       <p v-else style="opacity: 0.6; font-style: italic;">Warte auf Ansage...</p>
 
@@ -109,6 +144,7 @@
 
       <div
         class="status-banner"
+        role="status"
         :class="isMyTurn ? 'your-turn' : 'waiting'"
       >
         {{ isMyTurn ? 'Du bist dran! Spiel eine Karte.' : `Warte auf ${activePlayerName}...` }}
@@ -117,20 +153,23 @@
       <GameBoard :board="gameState.board" :my-player-index="myPlayerIndex ?? 0" />
 
       <div v-if="isMyTurn && hintsAllowed" style="text-align: center; margin-top: 0.5rem;">
-        <button class="btn btn-secondary hint-btn" @click="requestHint">
+        <button class="btn btn-secondary hint-btn" :disabled="busy || !aiAvailable" @click="requestHint">
           Tipp
         </button>
+        <p v-if="!aiAvailable" class="help-text">Kein KI-Modell geladen — Tipps sind nicht verfügbar.</p>
       </div>
+      <p v-if="hintExplanation && hintsAllowed" role="status" class="hint-explanation panel">{{ hintExplanation }}</p>
 
       <CardHand
         :hand="gameState.hand"
         :valid-cards="validCards"
-        :is-my-turn="isMyTurn"
-        :hint-card="hintCard"
+        :is-my-turn="isMyTurn && !busy"
+        :hint-card="hintsAllowed ? hintCard : null"
+        :lead-card="gameState.board[0]?.card"
+        :game-type="gameState.gameType"
         @play-card="playCard"
       />
 
-      <p v-if="error" style="color: var(--danger); text-align: center; margin-top: 0.5rem;">{{ error }}</p>
     </div>
 
     <!-- Game over phase -->
@@ -159,7 +198,7 @@
         <div class="match-score">
           Match: M {{ gameOver.matchScores.M ?? 0 }} – D {{ gameOver.matchScores.D ?? 0 }} (Ziel: 21)
         </div>
-        <button v-if="isHost" class="btn btn-primary" style="margin-top: 1rem;" @click="startGame">
+        <button v-if="isHost" class="btn btn-primary" :disabled="busy" style="margin-top: 1rem;" @click="startGame">
           Nächstes Spiel
         </button>
         <p v-else class="waiting-text" style="margin-top: 1rem;">Warte auf Host...</p>
@@ -174,8 +213,17 @@
 
     <!-- Loading -->
     <div v-else class="lobby" style="padding-top: 5rem;">
-      <p>Verbindung wird hergestellt...</p>
+      <p>{{ error && !connected ? 'Die Verbindung ist nicht verfügbar.' : 'Verbindung wird hergestellt…' }}</p>
+      <NuxtLink v-if="error && !savedRoom()" class="btn btn-primary" :to="`/?room=${route.params.code}`">Erneut beitreten</NuxtLink>
     </div>
+    <details v-if="lastTrickWon" class="trick-review panel">
+      <summary>Letzter Stich · {{ lastTrickWon.winnerName }} gewinnt</summary>
+      <p>{{ lastTrickWon.explanation }}</p>
+      <div class="review-cards">
+        <PlayingCard v-for="card in lastTrickWon.cards" :key="card.color + card.value" :card="card" />
+      </div>
+    </details>
+    <RulesGuide />
   </div>
 </template>
 
@@ -183,14 +231,35 @@
 const {
   phase, roomCode, myPlayerIndex, isHost,
   lobbyPlayers, gameState, validCards, isMyTurn,
-  gameOver, error, isReconnecting,
+  gameOver, error, isReconnecting, connected, connecting, pendingAction,
   biddingHand, isBiddingTurn, biddingHistory,
-  seatAI, hintsAllowed, hintCard,
+  seatAI, hintsAllowed, hintCard, hintExplanation, lastTrickWon,
+  turnSeconds, pace, turnDeadline, aiAvailable,
   startGame, playCard, switchSeat, declareBid,
-  setSeatAI, setHintsAllowed, requestHint, disconnect
+  setSeatAI, setHintsAllowed, setRoomSettings, requestHint, disconnect,
+  restoreSession, retryReconnect, savedRoom
 } = useGameSocket()
 
 const router = useRouter()
+const route = useRoute()
+const busy = computed(() => !connected.value || connecting.value || isReconnecting.value || !!pendingAction.value)
+const shareMessage = ref('')
+const shareFallback = ref('')
+const now = ref(Date.now())
+let clock: ReturnType<typeof setInterval> | undefined
+const remaining = computed(() => turnDeadline.value ? Math.max(0, Math.ceil((turnDeadline.value - now.value) / 1000)) : null)
+
+async function shareRoom() {
+  const url = `${window.location.origin}/room/${roomCode.value || route.params.code}`
+  try {
+    await navigator.clipboard.writeText(url)
+    shareMessage.value = 'Einladungslink kopiert!'
+    shareFallback.value = ''
+  } catch {
+    shareMessage.value = 'Kopiere den Einladungslink aus dem Feld.'
+    shareFallback.value = url
+  }
+}
 
 const seats = computed(() => {
   return [0, 1, 2, 3].map(index => ({
@@ -238,10 +307,12 @@ function goHome() {
   router.push('/')
 }
 
-// Guard: if no room, go home
 onMounted(() => {
+  clock = setInterval(() => { now.value = Date.now() }, 500)
   if (!roomCode.value) {
-    router.push('/')
+    const code = String(route.params.code).toUpperCase()
+    if (!restoreSession(code)) router.replace({ path: '/', query: { room: code } })
   }
 })
+onUnmounted(() => { if (clock) clearInterval(clock) })
 </script>

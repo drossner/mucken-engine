@@ -18,6 +18,9 @@ repositories {
 
 dependencies {
     testImplementation 'org.jetbrains.kotlin:kotlin-test'
+    testImplementation 'io.ktor:ktor-server-test-host:3.6.3'
+    testImplementation 'io.ktor:ktor-client-websockets:3.6.3'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
 
@@ -37,6 +40,12 @@ dependencies {
 
 test {
     useJUnitPlatform()
+}
+
+tasks.named('shadowJar') {
+    filesMatching('META-INF/*.kotlin_module') {
+        duplicatesStrategy = DuplicatesStrategy.INCLUDE
+    }
 }
 kotlin {
     jvmToolchain(21)

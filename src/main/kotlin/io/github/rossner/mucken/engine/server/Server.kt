@@ -9,17 +9,14 @@ import io.ktor.server.engine.*
 import io.ktor.server.http.content.*
 import io.ktor.server.netty.*
 import io.ktor.server.plugins.contentnegotiation.*
-import io.ktor.server.plugins.cors.routing.*
+import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.ktor.server.websocket.*
 import io.ktor.websocket.*
-import io.ktor.server.response.*
 import kotlinx.coroutines.*
 import java.io.File
+import java.net.URI
 import kotlin.time.Duration.Companion.seconds
-
-// Track which room+seat each WebSocket session belongs to
-data class SessionInfo(val roomCode: String, val playerIndex: io.github.rossner.mucken.engine.model.PlayerIndex)
 
 fun loadNetwork(envVar: String, default: String): NeuralNetwork? {
     val path = System.getenv(envVar) ?: default
@@ -33,245 +30,182 @@ fun loadNetwork(envVar: String, default: String): NeuralNetwork? {
 }
 
 fun main() {
-    val port = System.getenv("PORT")?.toIntOrNull() ?: 8080
-
-    val networks: Map<GameType, NeuralNetwork?> = mapOf(
+    val networks = mapOf(
         GameType.MUCK to loadNetwork("MODEL_PATH_MUCK", "models/rl_muck_model.bin"),
         GameType.WENZ to loadNetwork("MODEL_PATH_WENZ", "models/rl_wenz_model.bin")
     )
-
-    embeddedServer(Netty, port = port) {
-        install(ContentNegotiation) { json(json) }
-        install(CORS) {
-            anyHost()
-            allowHeader(HttpHeaders.ContentType)
-            allowMethod(HttpMethod.Options)
-        }
-        install(WebSockets) {
-            pingPeriod = 15.seconds
-            timeout = 30.seconds
-            maxFrameSize = Long.MAX_VALUE
-            masking = false
-        }
-
-        // Periodic cleanup of finished rooms
-        launch {
-            while (true) {
-                delay(60_000)
-                RoomManager.cleanupFinished()
-            }
-        }
-
-        routing {
-            webSocket("/game") {
-                handleGameSession(this, networks)
-            }
-
-            // Network visualization API
-            get("/api/network/{type}") {
-                val typeStr = call.parameters["type"]?.uppercase() ?: ""
-                val gameType = when (typeStr) {
-                    "MUCK" -> GameType.MUCK
-                    "WENZ" -> GameType.WENZ
-                    else -> { call.respond(HttpStatusCode.BadRequest, "Unknown type"); return@get }
-                }
-                val network = networks[gameType]
-                if (network == null) {
-                    call.respond(NetworkDto(typeStr, false))
-                } else {
-                    call.respond(network.buildDto(typeStr))
-                }
-            }
-
-            // Serve static frontend files
-            staticResources("/", "static") {
-                default("index.html")
-            }
-
-            // SPA fallback: serve index.html for any non-file route
-            get("{...}") {
-                val resource = Thread.currentThread().contextClassLoader.getResource("static/index.html")
-                if (resource != null) {
-                    call.respondText(resource.readText(), ContentType.Text.Html)
-                }
-            }
-        }
+    embeddedServer(Netty, port = System.getenv("PORT")?.toIntOrNull() ?: 8080) {
+        gameModule(networks)
     }.start(wait = true)
 }
 
-private suspend fun handleGameSession(session: DefaultWebSocketServerSession, networks: Map<GameType, NeuralNetwork?>) {
-    var sessionInfo: SessionInfo? = null
+fun Application.gameModule(
+    networks: Map<GameType, NeuralNetwork?> = emptyMap(),
+    timing: RoomTiming = RoomTiming(),
+    allowedOrigins: Set<String> = System.getenv("ALLOWED_ORIGINS").orEmpty().split(',')
+        .map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+) {
+    install(ContentNegotiation) { json(json) }
+    install(WebSockets) {
+        pingPeriod = 15.seconds
+        timeout = 30.seconds
+        maxFrameSize = 4096
+        masking = false
+    }
+    val rooms = RoomManager(this, timing)
+    val connections = ConnectionLimits()
+    monitor.subscribe(ApplicationStopped) { rooms.close() }
+    launch {
+        while (isActive) {
+            delay(60_000)
+            rooms.cleanup()
+        }
+    }
 
-    try {
-        for (frame in session.incoming) {
-            if (frame !is Frame.Text) continue
-            val text = frame.readText()
-            val msg = try {
-                json.decodeFromString(ClientMessage.serializer(), text)
-            } catch (e: Exception) {
-                session.send(json.encodeToString(ServerMessage.serializer(),
-                    ServerMessage.Error("Invalid message format: ${e.message}")))
-                continue
+    routing {
+        get("/health") { call.respondText("ok") }
+        webSocket("/game") {
+            val origin = call.request.headers[HttpHeaders.Origin]
+            val host = call.request.headers[HttpHeaders.Host].orEmpty()
+            if (!isAllowedOrigin(origin, host, allowedOrigins)) {
+                close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Origin nicht erlaubt"))
+                return@webSocket
             }
-
-            when (msg) {
-                is ClientMessage.CreateRoom -> {
-                    if (sessionInfo != null) {
-                        session.send(json.encodeToString(ServerMessage.serializer(),
-                            ServerMessage.Error("Already in a room")))
-                        continue
-                    }
-                    val room = RoomManager.createRoom(networks)
-                    val player = room.addPlayer(session, msg.playerName)
-                    if (player == null) {
-                        session.send(json.encodeToString(ServerMessage.serializer(),
-                            ServerMessage.Error("Could not create room")))
-                        continue
-                    }
-                    sessionInfo = SessionInfo(room.code, player.playerIndex)
-                    session.send(json.encodeToString(ServerMessage.serializer(),
-                        ServerMessage.RoomCreated(room.code, player.playerIndex.value)))
-                    broadcastLobby(room)
-                }
-
-                is ClientMessage.JoinRoom -> {
-                    if (sessionInfo != null) {
-                        session.send(json.encodeToString(ServerMessage.serializer(),
-                            ServerMessage.Error("Already in a room")))
-                        continue
-                    }
-                    val room = RoomManager.getRoom(msg.roomCode)
-                    if (room == null) {
-                        session.send(json.encodeToString(ServerMessage.serializer(),
-                            ServerMessage.Error("Room not found: ${msg.roomCode}")))
-                        continue
-                    }
-                    val player = room.addPlayer(session, msg.playerName)
-                    if (player == null) {
-                        session.send(json.encodeToString(ServerMessage.serializer(),
-                            ServerMessage.Error("Room is full or game already started")))
-                        continue
-                    }
-                    sessionInfo = SessionInfo(room.code, player.playerIndex)
-                    session.send(json.encodeToString(ServerMessage.serializer(),
-                        ServerMessage.RoomJoined(room.code, player.playerIndex.value)))
-                    broadcastLobby(room)
-                }
-
-                is ClientMessage.StartGame -> {
-                    val info = sessionInfo ?: continue
-                    val room = RoomManager.getRoom(info.roomCode) ?: continue
-                    if (!room.isHost(info.playerIndex)) {
-                        session.send(json.encodeToString(ServerMessage.serializer(),
-                            ServerMessage.Error("Only the host can start the game")))
-                        continue
-                    }
-                    room.startGame(CoroutineScope(Dispatchers.Default + SupervisorJob()))
-                }
-
-                is ClientMessage.SwitchSeat -> {
-                    val info = sessionInfo ?: continue
-                    val room = RoomManager.getRoom(info.roomCode) ?: continue
-                    val target = io.github.rossner.mucken.engine.model.PlayerIndex.entries
-                        .getOrNull(msg.targetIndex)
-                    if (target == null) {
-                        session.send(json.encodeToString(ServerMessage.serializer(),
-                            ServerMessage.Error("Invalid seat index")))
-                        continue
-                    }
-                    if (room.switchSeat(info.playerIndex, target)) {
-                        sessionInfo = SessionInfo(info.roomCode, target)
-                        session.send(json.encodeToString(ServerMessage.serializer(),
-                            ServerMessage.RoomJoined(info.roomCode, target.value)))
-                        broadcastLobby(room)
-                    } else {
-                        session.send(json.encodeToString(ServerMessage.serializer(),
-                            ServerMessage.Error("Platzwechsel nicht möglich")))
-                    }
-                }
-
-                is ClientMessage.PlayCard -> {
-                    val info = sessionInfo ?: continue
-                    val room = RoomManager.getRoom(info.roomCode) ?: continue
-                    room.submitMove(info.playerIndex, msg.color, msg.value)
-                }
-
-                is ClientMessage.RejoinRoom -> {
-                    if (sessionInfo != null) continue  // already in a room
-                    val room = RoomManager.getRoom(msg.roomCode)
-                    if (room == null) {
-                        session.send(json.encodeToString(ServerMessage.serializer(),
-                            ServerMessage.Error("Raum nicht gefunden")))
-                        continue
-                    }
-                    val target = io.github.rossner.mucken.engine.model.PlayerIndex.entries
-                        .getOrNull(msg.playerIndex)
-                    if (target == null) continue
-                    val player = room.rejoinPlayer(session, target, msg.playerName)
-                    if (player == null) {
-                        session.send(json.encodeToString(ServerMessage.serializer(),
-                            ServerMessage.Error("Wiederverbindung fehlgeschlagen")))
-                        continue
-                    }
-                    sessionInfo = SessionInfo(room.code, player.playerIndex)
-                    session.send(json.encodeToString(ServerMessage.serializer(),
-                        ServerMessage.RoomRejoined(room.code, player.playerIndex.value)))
-                    room.sendCurrentState(player.playerIndex)
-                    if (room.state == RoomState.LOBBY) broadcastLobby(room)
-                }
-
-                is ClientMessage.SetSeatAI -> {
-                    val info = sessionInfo ?: continue
-                    val room = RoomManager.getRoom(info.roomCode) ?: continue
-                    if (!room.isHost(info.playerIndex)) continue
-                    room.setSeatAI(msg.seatIndex, msg.useSmartAI)
-                    broadcastLobby(room)
-                }
-
-                is ClientMessage.SetHintsAllowed -> {
-                    val info = sessionInfo ?: continue
-                    val room = RoomManager.getRoom(info.roomCode) ?: continue
-                    if (!room.isHost(info.playerIndex)) continue
-                    room.setHintsAllowed(msg.allowed)
-                    broadcastLobby(room)
-                }
-
-                is ClientMessage.DeclareBid -> {
-                    val info = sessionInfo ?: continue
-                    val room = RoomManager.getRoom(info.roomCode) ?: continue
-                    room.submitBid(info.playerIndex, msg.gameType)
-                }
-
-                is ClientMessage.RequestHint -> {
-                    val info = sessionInfo ?: continue
-                    val room = RoomManager.getRoom(info.roomCode) ?: continue
-                    room.requestHint(info.playerIndex)
-                }
+            // Deliberately use the transport address, not client-supplied forwarding headers.
+            val address = call.request.local.remoteHost
+            if (!connections.acquire(address)) {
+                close(CloseReason(CloseReason.Codes.TRY_AGAIN_LATER, "Zu viele Verbindungen"))
+                return@webSocket
+            }
+            try {
+                handleGameSession(this, networks, rooms)
+            } finally {
+                connections.release(address)
             }
         }
-    } finally {
-        // Player disconnected
-        val info = sessionInfo
-        if (info != null) {
-            val room = RoomManager.getRoom(info.roomCode)
-            if (room != null) {
-                room.removePlayer(info.playerIndex)
-                if (room.isEmpty) {
-                    RoomManager.removeRoom(info.roomCode)
-                } else if (room.state == RoomState.LOBBY) {
-                    broadcastLobby(room)
-                }
+        get("/api/network/{type}") {
+            val type = when (call.parameters["type"]?.uppercase()) {
+                "MUCK" -> GameType.MUCK
+                "WENZ" -> GameType.WENZ
+                else -> { call.respond(HttpStatusCode.BadRequest, "Unknown type"); return@get }
             }
+            call.respond(networks[type]?.buildDto(type.name) ?: NetworkDto(type.name, false))
+        }
+        staticResources("/", "static") { default("index.html") }
+        get("{...}") {
+            val resource = Thread.currentThread().contextClassLoader.getResource("static/index.html")
+            if (resource != null) call.respondText(resource.readText(), ContentType.Text.Html)
+            else call.respond(HttpStatusCode.NotFound)
         }
     }
 }
 
-private suspend fun broadcastLobby(room: GameRoom) {
-    val msg = room.buildLobbyUpdate()
-    val text = json.encodeToString(ServerMessage.serializer(), msg)
-    for (idx in io.github.rossner.mucken.engine.model.PlayerIndex.entries) {
-        try {
-            room.getPlayer(idx)?.session?.send(text)
-        } catch (_: Exception) {}
+private suspend fun handleGameSession(
+    session: DefaultWebSocketServerSession,
+    networks: Map<GameType, NeuralNetwork?>,
+    rooms: RoomManager
+) {
+    var room: GameRoom? = null
+    val limiter = MessageLimit()
+    try {
+        for (frame in session.incoming) {
+            if (frame !is Frame.Text) continue
+            if (!limiter.allow()) {
+                reject(session, "Zu viele Nachrichten. Bitte kurz warten.", "rate_limited")
+                session.close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Nachrichtenlimit"))
+                break
+            }
+            val text = frame.readText()
+            if (text.length > 4096) {
+                session.close(CloseReason(CloseReason.Codes.TOO_BIG, "Nachricht zu groß"))
+                break
+            }
+            val msg = try {
+                json.decodeFromString(ClientMessage.serializer(), text)
+            } catch (_: Exception) {
+                reject(session, "Ungültiges Nachrichtenformat.")
+                continue
+            }
+            when (msg) {
+                is ClientMessage.CreateRoom -> {
+                    if (room != null) { reject(session, "Du bist bereits in einem Raum."); continue }
+                    if (validPlayerName(msg.playerName) == null) {
+                        reject(session, "Bitte gib einen gültigen Namen mit 1–20 Zeichen ein.")
+                        continue
+                    }
+                    val created = rooms.createRoom(networks)
+                    if (created == null) { reject(session, "Der Server ist ausgelastet. Bitte später erneut versuchen."); continue }
+                    if (created.join(session, msg.playerName, created = true)) room = created
+                }
+                is ClientMessage.JoinRoom -> {
+                    if (room != null) { reject(session, "Du bist bereits in einem Raum."); continue }
+                    val found = rooms.getRoom(msg.roomCode)
+                    if (found == null) { reject(session, "Raum nicht gefunden.", "room_not_found"); continue }
+                    if (found.join(session, msg.playerName)) room = found
+                }
+                is ClientMessage.RejoinRoom -> {
+                    if (room != null) { reject(session, "Du bist bereits in einem Raum."); continue }
+                    val found = rooms.getRoom(msg.roomCode)
+                    if (found == null) { reject(session, "Der Raum ist abgelaufen.", "room_expired"); continue }
+                    if (found.rejoin(session, msg.reconnectToken)) room = found
+                }
+                ClientMessage.LeaveRoom -> {
+                    room?.disconnect(session, leave = true)
+                    room = null
+                }
+                else -> {
+                    val current = room
+                    if (current == null) reject(session, "Bitte zuerst einem Raum beitreten.")
+                    else current.handle(session, msg)
+                }
+            }
+        }
+    } finally {
+        // Cleanup must survive cancellation of the WebSocket coroutine.
+        withContext(NonCancellable) { room?.disconnect(session) }
+    }
+}
+
+internal fun isAllowedOrigin(origin: String?, host: String, allowed: Set<String>): Boolean {
+    if (origin == null) return true // Native clients do not send browser credentials.
+    if (origin in allowed) return true
+    return runCatching {
+        val uri = URI(origin)
+        val localHosts = setOf("localhost", "127.0.0.1", "[::1]")
+        uri.scheme in listOf("http", "https") && uri.userInfo == null &&
+            (uri.rawAuthority.equals(host, ignoreCase = true) ||
+                (host.substringBefore(':') in localHosts && uri.host in localHosts))
+    }.getOrDefault(false)
+}
+
+internal class MessageLimit(private val maximum: Int = 30, private val windowMillis: Long = 10_000) {
+    private var start = System.nanoTime() / 1_000_000
+    private var count = 0
+    fun allow(now: Long = System.nanoTime() / 1_000_000): Boolean {
+        if (now - start >= windowMillis) { start = now; count = 0 }
+        return ++count <= maximum
+    }
+}
+
+private class ConnectionLimits {
+    private data class Entry(var active: Int = 0, var opened: Int = 0, var start: Long = System.currentTimeMillis())
+    private val entries = mutableMapOf<String, Entry>()
+    private var total = 0
+
+    @Synchronized fun acquire(address: String): Boolean {
+        val now = System.currentTimeMillis()
+        entries.entries.removeAll { it.value.active == 0 && now - it.value.start >= 60_000 }
+        if (total >= 1000 || (address !in entries && entries.size >= 2000)) return false
+        val entry = entries.getOrPut(address) { Entry() }
+        if (now - entry.start >= 60_000) { entry.start = now; entry.opened = 0 }
+        if (entry.active >= 64 || entry.opened >= 120) return false
+        entry.active++
+        entry.opened++
+        total++
+        return true
+    }
+
+    @Synchronized fun release(address: String) {
+        entries[address]?.let { it.active--; total-- }
     }
 }

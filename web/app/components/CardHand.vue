@@ -1,25 +1,34 @@
 <template>
-  <div class="hand">
+  <div class="hand" aria-label="Deine Karten">
     <PlayingCard
       v-for="card in hand"
       :key="`${card.color}-${card.value}`"
       :card="card"
       :playable="isPlayable(card)"
       :hinted="isHinted(card)"
+      interactive
+      :description="moveExplanation(card, isPlayable(card), isMyTurn, leadCard, gameType || 'MUCK')"
       @play="$emit('playCard', card)"
+      @explain="explanation = $event"
     />
   </div>
+  <p v-if="explanation" role="status" class="help-text">{{ explanation }}</p>
 </template>
 
 <script setup lang="ts">
 import type { CardDto } from '~/composables/useGameSocket'
+import { moveExplanation } from '~/utils/cards'
 
 const props = defineProps<{
-  hand: CardDto[]
-  validCards: CardDto[]
+  hand: readonly CardDto[]
+  validCards: readonly CardDto[]
   isMyTurn: boolean
   hintCard?: CardDto | null
+  leadCard?: CardDto
+  gameType?: string
 }>()
+const explanation = ref('')
+watch(() => [props.isMyTurn, props.hand, props.leadCard], () => { explanation.value = '' })
 
 defineEmits<{
   playCard: [card: CardDto]

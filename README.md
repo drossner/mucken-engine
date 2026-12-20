@@ -18,14 +18,14 @@ Each player is dealt 6 cards. Players take turns playing one card per trick (4 c
 ### Run locally
 
 ```bash
-# Build frontend
-cd web && npm install && npx nuxt generate && cd ..
+# Build frontend (Node.js 24 LTS)
+cd web && npm ci && npm run generate && cd ..
 
 # Copy frontend into backend resources
 cp -r web/.output/public/ src/main/resources/static/
 
-# Build and run
-./gradlew shadowJar
+# Test, build and run (JDK 21)
+./gradlew build shadowJar
 java -jar build/libs/engine-*-all.jar
 ```
 
@@ -51,7 +51,7 @@ fly deploy
 
 - **Game engine**: Complete Mucken rules implementation (trick-taking, scoring, trump logic)
 - **Neural network**: 243 → 128 → 64 → 24 architecture (~41k parameters), trained with REINFORCE + Adam optimizer
-- **Web server**: Ktor 3.0.3 with WebSocket-based game sessions
+- **Web server**: Ktor 3.6.3 with WebSocket-based game sessions
 - **Game rooms**: Create/join rooms with a 4-character code, empty seats are filled by AI
 
 Key paths:
@@ -59,12 +59,15 @@ Key paths:
 - `src/.../agent/rl/` — neural network, RL agent, training pipeline
 - `src/.../server/` — Ktor server, WebSocket protocol, game rooms
 
-### Frontend (Nuxt 3 + Vue 3)
+### Frontend (Nuxt 4 + Vue 3)
 
 - SPA mode, built as static files and served by the backend
 - WebSocket communication for real-time gameplay
 - Bavarian-style card visuals with inline SVG suit icons
 - Lobby with seat selection (pick your team before the game starts)
+- Shareable invitations, refresh/reconnect recovery, and remembered player names
+- Keyboard-accessible cards, rules and trump reference, move explanations, and last-trick review
+- Host-configurable pace, optional 15/30/60-second turn limits, and teaching hints
 
 Key paths:
 - `web/app/pages/` — landing page, game room page
@@ -76,12 +79,75 @@ Key paths:
 | Variable     | Default                      | Description                |
 |-------------|------------------------------|----------------------------|
 | `PORT`      | `8080`                       | HTTP server port           |
-| `MODEL_PATH`| `models/rl_final_model.bin`  | Path to trained model file |
+| `MODEL_PATH_MUCK` | `models/rl_muck_model.bin` | Muck model file |
+| `MODEL_PATH_WENZ` | `models/rl_wenz_model.bin` | Wenz model file |
+| `ALLOWED_ORIGINS` | Same-origin only | Optional comma-separated browser origins for WebSocket connections |
+
+Missing models fall back to random legal AI moves; hints are explicitly unavailable.
+The development frontend on localhost is also accepted when the backend host is localhost.
+
+## Development and tests
+
+Use JDK 21 and Node.js 24 LTS (Nuxt also supports Node 22.22.3+).
+Start the backend with `./gradlew run`, then run `npm ci` and `npm run dev`
+inside `web/`. Open http://localhost:3000. The Nuxt dev server proxies `/api`
+to the backend on port 8080.
+
+```bash
+# From the repository root: engine rules and real WebSocket integration tests
+./gradlew test
+
+# From web/: frontend type checking and unit tests
+npm run typecheck
+npm test
+
+# One-time browser/system dependency setup, then desktop + mobile browser tests
+npx playwright install --with-deps chromium
+npm run test:e2e
+```
+
+Browser tests start their own backend and Nuxt server; ports 8080 and 3000 must
+be free. Tests cover invitations, keyboard controls, refreshes during bidding
+and play, and a complete four-player game. Backend tests also cover private
+rejoin tokens, concurrent joins, host migration, idle expiry, and game invariants.
+CI runs the same checks.
+
+## Multiplayer lifecycle and deployment
+
+- Each guest seat gets a private reconnect token. It is stored in **sessionStorage**
+  (per browser tab), never in invitation URLs. Names are not credentials.
+  Refreshing in the same tab restores the full phase, hand, legal actions, and result.
+  Names alone are remembered in localStorage. If browser storage is disabled,
+  live play works but refresh recovery is unavailable.
+- A transient disconnect reserves the seat. The KI takes over the current action
+  after a 10-second grace period (or the remaining configured turn time, if shorter).
+  Rejoining restores human control; refreshing does not extend an existing turn timer.
+  Explicitly leaving invalidates the token and frees the seat. New players can
+  only join in the lobby; active-game vacancies are played by AI.
+- The host role transfers to a connected player on departure, including mid-game.
+  All room changes and timed transitions are serialized. Room jobs are cancelled
+  on expiry or application shutdown. Rooms expire after 30 minutes without client
+  activity, with cleanup running every minute.
+- WebSocket messages are limited to 4 KiB and 30 messages per 10 seconds per
+  connection. The server caps rooms at 1,000, concurrent sockets at 1,000,
+  and sockets per transport address at 64 (120 new connections/minute).
+  These are basic abuse controls, not DDoS protection. Behind a shared proxy,
+  transport-address limits aggregate clients; add appropriately configured edge
+  limits for production. The app deliberately does not trust arbitrary forwarded IP headers.
+- `/health` is a lightweight health endpoint.
+- **Rooms remain in memory.** Run one backend instance: restarts/deployments lose
+  active games. Multi-instance hosting needs shared room state or routing affinity.
+  Ship the frontend and backend together: the token/snapshot protocol replaces
+  the old name-based reconnect protocol; old clients must reload.
+
+The in-app guide documents the implemented scoring: fixed teams in both Muck
+and Wenz, 2/3 match points per win respectively, ties score no match points,
+and the first team to reach 21 wins. Regional variants may differ.
 
 ## Tech Stack
 
-- **Language**: Kotlin 2.0, JVM 21
-- **Backend**: Ktor 3.0.3, Netty, kotlinx.serialization
-- **Frontend**: Nuxt 3, Vue 3, TypeScript
-- **Build**: Gradle 8.10, Shadow JAR
+- **Language**: Kotlin 2.5, JVM 21
+- **Backend**: Ktor 3.6.3, Netty, kotlinx.serialization
+- **Frontend**: Nuxt 4, Vue 3, TypeScript, Vue Router 5
+- **Build**: Gradle 9.8.1, Shadow JAR
 - **Deploy**: Multi-stage Dockerfile, Fly.io

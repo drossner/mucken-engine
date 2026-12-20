@@ -51,7 +51,15 @@ sealed class ClientMessage {
 
     @Serializable
     @SerialName("rejoin_room")
-    data class RejoinRoom(val roomCode: String, val playerIndex: Int, val playerName: String) : ClientMessage()
+    data class RejoinRoom(val roomCode: String, val reconnectToken: String) : ClientMessage()
+
+    @Serializable
+    @SerialName("leave_room")
+    data object LeaveRoom : ClientMessage()
+
+    @Serializable
+    @SerialName("set_room_settings")
+    data class SetRoomSettings(val turnSeconds: Int, val pace: String) : ClientMessage()
 }
 
 // ── Server → Client messages ──────────────────────────────────────────
@@ -60,11 +68,11 @@ sealed class ClientMessage {
 sealed class ServerMessage {
     @Serializable
     @SerialName("room_created")
-    data class RoomCreated(val roomCode: String, val playerIndex: Int) : ServerMessage()
+    data class RoomCreated(val roomCode: String, val playerIndex: Int, val reconnectToken: String) : ServerMessage()
 
     @Serializable
     @SerialName("room_joined")
-    data class RoomJoined(val roomCode: String, val playerIndex: Int) : ServerMessage()
+    data class RoomJoined(val roomCode: String, val playerIndex: Int, val reconnectToken: String) : ServerMessage()
 
     @Serializable
     @SerialName("lobby_update")
@@ -72,7 +80,9 @@ sealed class ServerMessage {
         val players: List<PlayerInfo>,
         val hostIndex: Int,
         val seatAI: Map<String, Boolean>,
-        val hintsAllowed: Boolean
+        val hintsAllowed: Boolean,
+        val turnSeconds: Int = 0,
+        val pace: String = "normal"
     ) : ServerMessage()
 
     @Serializable
@@ -122,7 +132,8 @@ sealed class ServerMessage {
         val winnerIndex: Int,
         val winnerName: String,
         val cards: List<CardDto>,
-        val scores: Map<String, Int>
+        val scores: Map<String, Int>,
+        val explanation: String = ""
     ) : ServerMessage()
 
     @Serializable
@@ -138,15 +149,33 @@ sealed class ServerMessage {
 
     @Serializable
     @SerialName("room_rejoined")
-    data class RoomRejoined(val roomCode: String, val playerIndex: Int) : ServerMessage()
+    data class RoomRejoined(val roomCode: String, val playerIndex: Int, val reconnectToken: String) : ServerMessage()
 
     @Serializable
     @SerialName("hint_response")
-    data class HintResponse(val card: CardDto) : ServerMessage()
+    data class HintResponse(val card: CardDto, val explanation: String) : ServerMessage()
+
+    /** Authoritative, per-player state. Never contains another player's hand or token. */
+    @Serializable
+    @SerialName("snapshot")
+    data class Snapshot(
+        val phase: String,
+        val playerIndex: Int,
+        val lobby: LobbyUpdate,
+        val gameState: GameState? = null,
+        val biddingHand: List<CardDto> = emptyList(),
+        val biddingHistory: List<BidUpdate> = emptyList(),
+        val validBids: List<String> = emptyList(),
+        val validCards: List<CardDto> = emptyList(),
+        val gameOver: GameOver? = null,
+        val lastTrick: TrickWon? = null,
+        val turnDeadline: Long? = null,
+        val aiAvailable: Boolean = false
+    ) : ServerMessage()
 
     @Serializable
     @SerialName("error")
-    data class Error(val message: String) : ServerMessage()
+    data class Error(val message: String, val code: String = "invalid_action") : ServerMessage()
 }
 
 // ── DTOs ──────────────────────────────────────────────────────────────
