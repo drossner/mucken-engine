@@ -13,9 +13,9 @@ COPY build.gradle settings.gradle gradle.properties ./
 COPY gradle/ gradle/
 COPY src/ src/
 COPY models/ models/
-# Copy frontend build output into static resources
-COPY --from=frontend /web/.output/public/ src/main/resources/static/
-RUN gradle shadowJar --no-daemon
+# Package only this build's frontend, not any stale local static resources.
+COPY --from=frontend /web/.output/public/ frontend-dist/
+RUN gradle -PfrontendDist=frontend-dist shadowJar --no-daemon
 
 # Stage 3: Runtime
 FROM eclipse-temurin:21-jre-alpine

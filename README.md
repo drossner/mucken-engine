@@ -21,11 +21,8 @@ Each player is dealt 6 cards. Players take turns playing one card per trick (4 c
 # Build frontend (Node.js 24 LTS)
 cd web && npm ci && npm run generate && cd ..
 
-# Copy frontend into backend resources
-cp -r web/.output/public/ src/main/resources/static/
-
-# Test, build and run (JDK 21)
-./gradlew build shadowJar
+# Package the generated frontend, test, build and run (JDK 21)
+./gradlew -PfrontendDist=web/.output/public build shadowJar
 java -jar build/libs/engine-*-all.jar
 ```
 
@@ -104,6 +101,18 @@ npm test
 # One-time browser/system dependency setup, then desktop + mobile browser tests
 npx playwright install --with-deps chromium
 npm run test:e2e
+```
+
+Also test the production asset-serving path (the Nuxt dev server cannot catch
+Ktor routing or JAR-packaging regressions):
+
+```bash
+# In web/
+npm run generate
+# From the repository root
+./gradlew -PfrontendDist=web/.output/public shadowJar
+# In web/ (uses port 18090)
+npm run test:production
 ```
 
 Browser tests start their own backend and Nuxt server; ports 8080 and 3000 must

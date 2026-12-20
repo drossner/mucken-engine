@@ -16,6 +16,24 @@ repositories {
     mavenCentral()
 }
 
+// Package a freshly generated frontend without copying over local source files.
+// Example: ./gradlew -PfrontendDist=web/.output/public shadowJar
+def frontendDist = providers.gradleProperty('frontendDist')
+if (frontendDist.isPresent()) {
+    def frontendDirectory = file(frontendDist.get())
+    sourceSets.main.resources.exclude('static/**')
+    tasks.named('processResources') {
+        from(frontendDirectory) {
+            into 'static'
+        }
+        doFirst {
+            if (!new File(frontendDirectory, 'index.html').isFile()) {
+                throw new GradleException("Missing frontend index.html in ${frontendDirectory}. Run npm run generate in web/ first.")
+            }
+        }
+    }
+}
+
 dependencies {
     testImplementation 'org.jetbrains.kotlin:kotlin-test'
     testImplementation 'io.ktor:ktor-server-test-host:3.6.3'

@@ -43,7 +43,8 @@ fun Application.gameModule(
     networks: Map<GameType, NeuralNetwork?> = emptyMap(),
     timing: RoomTiming = RoomTiming(),
     allowedOrigins: Set<String> = System.getenv("ALLOWED_ORIGINS").orEmpty().split(',')
-        .map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        .map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
+    frontendPackage: String = "static"
 ) {
     install(ContentNegotiation) { json(json) }
     install(WebSockets) {
@@ -91,11 +92,27 @@ fun Application.gameModule(
             }
             call.respond(networks[type]?.buildDto(type.name) ?: NetworkDto(type.name, false))
         }
-        staticResources("/", "static") { default("index.html") }
-        get("{...}") {
-            val resource = Thread.currentThread().contextClassLoader.getResource("static/index.html")
-            if (resource != null) call.respondText(resource.readText(), ContentType.Text.Html)
-            else call.respond(HttpStatusCode.NotFound)
+        // Keep the SPA fallback inside static serving: a separate catch-all GET
+        // takes precedence over Ktor's lower-priority static-content selector.
+        staticResources("/", frontendPackage) {
+            enableAutoHeadResponse()
+            modify { resource, call ->
+                if (resource.path.endsWith(".html")) {
+                    call.response.headers.append(HttpHeaders.CacheControl, "no-cache")
+                }
+            }
+            fallback { requestedPath, call ->
+                val path = requestedPath.trim('/')
+                val reserved = path.substringBefore('/') in setOf("_nuxt", "api", "game", "health")
+                if (reserved || path.substringAfterLast('/').contains('.')) {
+                    call.respond(HttpStatusCode.NotFound)
+                } else {
+                    // Only client-side navigation gets HTML. Missing assets and
+                    // API endpoints must stay 404, never an HTML response with 200.
+                    call.response.headers.append(HttpHeaders.CacheControl, "no-cache")
+                    call.respondResource("index.html", frontendPackage)
+                }
+            }
         }
     }
 }

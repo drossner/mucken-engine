@@ -10,6 +10,7 @@
     "typecheck": "nuxt typecheck",
     "test": "node --test tests/unit/*.test.mjs",
     "test:e2e": "playwright test",
+    "test:production": "playwright test --config playwright.production.config.ts",
     "postinstall": "nuxt prepare"
   },
   "dependencies": {
