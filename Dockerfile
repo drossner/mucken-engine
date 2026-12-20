@@ -7,7 +7,7 @@ COPY web/ .
 RUN npx nuxt generate
 
 # Stage 2: Build Kotlin backend
-FROM gradle:8.10-jdk21 AS backend
+FROM gradle:9.8.1-jdk21 AS backend
 WORKDIR /app
 COPY build.gradle settings.gradle gradle.properties ./
 COPY gradle/ gradle/
