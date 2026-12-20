@@ -1,5 +1,8 @@
 import { defineConfig, devices } from '@playwright/test'
 
+const backendPort = process.env.MUCKEN_TEST_BACKEND_PORT || '18081'
+const frontendPort = process.env.MUCKEN_TEST_FRONTEND_PORT || '13000'
+
 export default defineConfig({
   testDir: './tests/e2e',
   fullyParallel: false,
@@ -7,7 +10,7 @@ export default defineConfig({
   timeout: 60_000,
   expect: { timeout: 10_000 },
   use: {
-    baseURL: 'http://localhost:3000',
+    baseURL: `http://localhost:${frontendPort}`,
     trace: 'retain-on-failure'
   },
   projects: [
@@ -17,18 +20,22 @@ export default defineConfig({
   webServer: [
     {
       command: '../gradlew -p .. run --no-daemon',
-      url: 'http://localhost:8080/health',
+      url: `http://localhost:${backendPort}/health`,
       timeout: 120_000,
       env: {
-        PORT: '8080',
+        PORT: backendPort,
         MODEL_PATH_MUCK: '/nonexistent/test-model.bin',
         MODEL_PATH_WENZ: '/nonexistent/test-model.bin'
       }
     },
     {
-      command: 'npm run dev -- --host localhost',
-      url: 'http://localhost:3000',
-      timeout: 60_000
+      command: `npm run dev -- --host localhost --port ${frontendPort}`,
+      url: `http://localhost:${frontendPort}`,
+      timeout: 60_000,
+      env: {
+        NUXT_PUBLIC_GAME_SOCKET_URL: `ws://localhost:${backendPort}/game`,
+        MUCKEN_DEV_BACKEND_URL: `http://localhost:${backendPort}`
+      }
     }
   ]
 })

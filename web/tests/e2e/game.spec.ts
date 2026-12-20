@@ -9,7 +9,7 @@ async function create(page: Page, name = 'Anna') {
   return page.url()
 }
 
-test('invite links, remembered names, refresh and keyboard seat selection', async ({ page, context }) => {
+test('invite links, remembered names, refresh and keyboard seat selection', async ({ page, context, baseURL }) => {
   const url = await create(page)
   await page.getByRole('button', { name: /Platz 3, Team M, frei/ }).focus()
   await page.keyboard.press('Enter')
@@ -17,7 +17,7 @@ test('invite links, remembered names, refresh and keyboard seat selection', asyn
   await page.reload()
   await expect(page.getByRole('button', { name: /Platz 3, Team M, Anna/ })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Spiel starten', exact: true })).toBeEnabled()
-  const guest = await context.browser()!.newContext({ baseURL: 'http://localhost:3000' })
+  const guest = await context.browser()!.newContext({ baseURL })
   try {
     const joiner = await guest.newPage()
     await joiner.goto(url)
@@ -35,9 +35,9 @@ test('invite links, remembered names, refresh and keyboard seat selection', asyn
   } finally { await guest.close() }
 })
 
-test('four browsers complete a game with reconnects, hints settings and trick review', async ({ browser, page }) => {
+test('four browsers complete a game with reconnects, hints settings and trick review', async ({ browser, page, baseURL }) => {
   const url = await create(page)
-  const contexts = await Promise.all([1, 2, 3].map(() => browser.newContext({ baseURL: 'http://localhost:3000' })))
+  const contexts = await Promise.all([1, 2, 3].map(() => browser.newContext({ baseURL })))
   try {
     const guests = await Promise.all(contexts.map(async (context, index) => {
       const guest = await context.newPage()

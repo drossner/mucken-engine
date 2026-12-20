@@ -1,8 +1,13 @@
+import { env } from 'node:process'
+
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
   ssr: false, // SPA mode — static files served by Ktor
-  css: ['~/assets/main.css'],
+  css: ['~/assets/main.css', '~/assets/table.css'],
+  runtimeConfig: {
+    public: { gameSocketUrl: '' }
+  },
   app: {
     head: {
       title: 'Mucken',
@@ -14,7 +19,7 @@ export default defineNuxtConfig({
   },
   nitro: {
     devProxy: {
-      '/api': { target: 'http://localhost:8080/api', changeOrigin: true }
+      '/api': { target: `${env.MUCKEN_DEV_BACKEND_URL || 'http://localhost:8080'}/api`, changeOrigin: true }
     },
     preset: 'static'
   }

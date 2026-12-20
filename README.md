@@ -65,6 +65,12 @@ Key paths:
 - Shareable invitations, refresh/reconnect recovery, and remembered player names
 - Keyboard-accessible cards, rules and trump reference, move explanations, and last-trick review
 - Host-configurable pace, optional 15/30/60-second turn limits, and teaching hints
+- A four-seat felt table with your partner opposite, seat-local scores, and card/trick animations
+- An original inline-SVG illustrated deck, a non-modal bidding sheet, and contextual turn guidance
+- Round summaries with explicit point awards and progress toward 21 match points
+
+Animations follow server snapshots rather than delaying gameplay, and respect
+the browser's reduced-motion preference. The deck needs no image downloads or external fonts.
 
 Key paths:
 - `web/app/pages/` — landing page, game room page
@@ -115,11 +121,18 @@ npm run generate
 npm run test:production
 ```
 
-Browser tests start their own backend and Nuxt server; ports 8080 and 3000 must
-be free. Tests cover invitations, keyboard controls, refreshes during bidding
+Browser tests start their own backend and Nuxt server on ports 18081 and 13000,
+so a running app on 8080 is left alone. Override them with `MUCKEN_TEST_BACKEND_PORT`
+and `MUCKEN_TEST_FRONTEND_PORT` if needed. Tests cover invitations, keyboard controls, refreshes during bidding
 and play, and a complete four-player game. Backend tests also cover private
 rejoin tokens, concurrent joins, host migration, idle expiry, and game invariants.
 CI runs the same checks.
+
+The UI suite also covers 320px layouts, reduced motion, seat positioning, bidding
+descriptions, and win/loss/draw/match summaries. A custom frontend WebSocket
+endpoint can be set with `NUXT_PUBLIC_GAME_SOCKET_URL` when building the frontend;
+otherwise production uses the page's own origin. For local API proxying,
+`MUCKEN_DEV_BACKEND_URL` defaults to `http://localhost:8080`.
 
 ## Multiplayer lifecycle and deployment
 

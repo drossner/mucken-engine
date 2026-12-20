@@ -1,7 +1,7 @@
 <template>
   <div class="hand" aria-label="Deine Karten">
     <PlayingCard
-      v-for="card in hand"
+      v-for="(card, index) in hand"
       :key="`${card.color}-${card.value}`"
       :card="card"
       :playable="isPlayable(card)"
@@ -9,10 +9,10 @@
       interactive
       :description="moveExplanation(card, isPlayable(card), isMyTurn, leadCard, gameType || 'MUCK')"
       @play="$emit('playCard', card)"
-      @explain="explanation = $event"
+      :style="{ '--hand-angle': `${(index - (hand.length - 1) / 2) * 1.8}deg` }"
+      @explain="$emit('explain', $event)"
     />
   </div>
-  <p v-if="explanation" role="status" class="help-text">{{ explanation }}</p>
 </template>
 
 <script setup lang="ts">
@@ -27,11 +27,10 @@ const props = defineProps<{
   leadCard?: CardDto
   gameType?: string
 }>()
-const explanation = ref('')
-watch(() => [props.isMyTurn, props.hand, props.leadCard], () => { explanation.value = '' })
 
 defineEmits<{
   playCard: [card: CardDto]
+  explain: [message: string]
 }>()
 
 function isPlayable(card: CardDto): boolean {

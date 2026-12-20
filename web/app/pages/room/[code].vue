@@ -1,7 +1,10 @@
 <template>
-  <div class="container">
+  <div class="container room-page">
     <nav class="room-toolbar" aria-label="Raumaktionen">
-      <span>Raum {{ roomCode || route.params.code }}</span>
+      <div class="room-identity">
+        <span class="room-wordmark">Mucken<span>AM SPIELTISCH</span></span>
+        <span class="room-code-badge">Raum {{ roomCode || route.params.code }}</span>
+      </div>
       <button class="btn btn-secondary btn-sm" @click="shareRoom">Einladung kopieren</button>
       <button class="btn btn-secondary btn-sm" @click="goHome">Raum verlassen</button>
     </nav>
@@ -14,22 +17,19 @@
     </div>
     <div v-if="error" role="alert" class="error-message">
       {{ error }}
-      <button v-if="!connected && !isReconnecting && savedRoom()" class="btn btn-secondary btn-sm" @click="retryReconnect">
-        Erneut verbinden
-      </button>
+      <button v-if="!connected && !isReconnecting && savedRoom()" class="btn btn-secondary btn-sm" @click="retryReconnect">Erneut verbinden</button>
     </div>
-    <p v-if="remaining !== null" class="help-text">Zugzeit: {{ remaining }} s — danach übernimmt die KI diesen Zug.</p>
-    <!-- Lobby phase -->
+
     <div v-if="phase === 'lobby'" class="lobby">
+      <span class="section-eyebrow">Ein Tisch. Zwei Teams. Gute Karten.</span>
       <h2>Raum</h2>
       <div class="room-code">{{ roomCode }}</div>
-      <p style="opacity: 0.6;">Teile diesen Code mit deinen Mitspielern</p>
-
+      <p class="lobby-invitation">Hol deine Mitspieler an den Tisch.</p>
       <div class="seat-grid">
         <button
-          type="button"
           v-for="seat in seats"
           :key="seat.index"
+          type="button"
           class="seat-card"
           :class="{
             'is-occupied': seat.player,
@@ -40,40 +40,24 @@
           :aria-label="`Platz ${seat.index + 1}, Team ${seat.index % 2 === 0 ? 'M' : 'D'}${seat.player ? `, ${seat.player.name}` : ', frei, hierhin wechseln'}`"
           @click="!seat.player && switchSeat(seat.index)"
         >
-          <div class="seat-team-badge" :class="seat.index % 2 === 0 ? 'team-M' : 'team-D'">
-            Team {{ seat.index % 2 === 0 ? 'M' : 'D' }}
-          </div>
-          <div class="seat-number">Platz {{ seat.index + 1 }}</div>
-          <div v-if="seat.player" class="seat-player-name">
+          <span class="seat-team-badge" :class="seat.index % 2 === 0 ? 'team-M' : 'team-D'">Team {{ seat.index % 2 === 0 ? 'M' : 'D' }}</span>
+          <span class="lobby-seat-number">Platz {{ seat.index + 1 }}</span>
+          <span v-if="seat.player" class="seat-player-name">
             {{ seat.player.name }}
             <span v-if="seat.player.isHost" class="seat-tag">Host</span>
             <span v-if="seat.player.index === myPlayerIndex" class="seat-tag">Du</span>
-          </div>
-          <div v-else class="seat-empty">
-            Frei — klicken zum Wechseln
-          </div>
+          </span>
+          <span v-else class="seat-empty">Frei — hier Platz nehmen</span>
         </button>
       </div>
-
-      <!-- Host settings -->
       <div v-if="isHost" class="host-settings">
         <div class="setting-row">
           <span>Tipps erlaubt:</span>
-          <button
-            class="btn btn-sm"
-            :disabled="busy"
-            :class="hintsAllowed ? 'btn-primary' : 'btn-secondary'"
-            @click="setHintsAllowed(!hintsAllowed)"
-          >{{ hintsAllowed ? 'Ja' : 'Nein' }}</button>
+          <button class="btn btn-sm" :disabled="busy" :class="hintsAllowed ? 'btn-primary' : 'btn-secondary'" @click="setHintsAllowed(!hintsAllowed)">{{ hintsAllowed ? 'Ja' : 'Nein' }}</button>
         </div>
-        <div class="setting-row" v-for="seat in emptySeatIndices" :key="seat">
+        <div v-for="seat in emptySeatIndices" :key="seat" class="setting-row">
           <span>Platz {{ seat + 1 }} KI:</span>
-          <button
-            class="btn btn-sm"
-            :disabled="busy"
-            :class="seatAI[seat] ? 'btn-primary' : 'btn-secondary'"
-            @click="setSeatAI(seat, !seatAI[seat])"
-          >{{ seatAI[seat] ? 'Schlau' : 'Zufällig' }}</button>
+          <button class="btn btn-sm" :disabled="busy" :class="seatAI[seat] ? 'btn-primary' : 'btn-secondary'" @click="setSeatAI(seat, !seatAI[seat])">{{ seatAI[seat] ? 'Schlau' : 'Zufällig' }}</button>
         </div>
         <label class="setting-row">Zugzeit
           <select class="input" :value="turnSeconds" :disabled="busy" @change="setRoomSettings(Number(($event.target as HTMLSelectElement).value), pace)">
@@ -91,127 +75,86 @@
           </select>
         </label>
       </div>
-
-      <button v-if="isHost" class="btn btn-primary" :disabled="busy" @click="startGame">
-        Spiel starten
-      </button>
+      <button v-if="isHost" class="btn btn-primary" :disabled="busy" @click="startGame">Spiel starten</button>
       <p v-else class="waiting-text">Warte auf Host...</p>
-
     </div>
 
-    <!-- Bidding phase -->
-    <div v-else-if="phase === 'bidding'" class="bidding-phase">
-      <h2>Spielansage</h2>
-      <p style="opacity: 0.7;">Wer will Wenz spielen?</p>
+    <BiddingPanel
+      v-else-if="phase === 'bidding'"
+      :hand="biddingHand"
+      :history="biddingHistory"
+      :player-names="playerNames"
+      :is-my-turn="isBiddingTurn"
+      :valid-bids="biddingValidBids"
+      :busy="busy"
+      :remaining="remaining"
+      @bid="declareBid"
+    />
 
-      <!-- Bid history -->
-      <div class="bid-log">
-        <div v-for="b in biddingHistory" :key="b.playerIndex" class="bid-entry">
-          <span class="bid-player">{{ playerNameByIndex(b.playerIndex) }}:</span>
-          <span :class="b.declaredType === 'WENZ' ? 'bid-wenz' : 'bid-muck'">
-            {{ b.declaredType === 'WENZ' ? 'Wenz!' : 'Weiter' }}
-          </span>
+    <Transition
+      v-else-if="(phase === 'playing' && gameState) || (phase === 'finished' && gameOver)"
+      name="round-finish"
+      mode="out-in"
+      @before-leave="element => element.setAttribute('inert', '')"
+    >
+    <section v-if="phase === 'playing' && gameState" class="playing-layout" aria-label="Laufendes Spiel">
+      <header class="table-game-header">
+        <div>
+          <span class="game-type-badge" :class="gameState.gameType === 'WENZ' ? 'game-type-wenz' : 'game-type-muck'">{{ gameState.gameType === 'WENZ' ? 'Wenz' : 'Muck' }}</span>
+          <span class="trick-number">Stich {{ trickNumber }} <span>/ 6</span></span>
         </div>
-      </div>
+        <span class="compact-match-score" aria-label="Matchpunkte">Match <strong>M {{ gameState.matchScores.M ?? 0 }} <span>:</span> {{ gameState.matchScores.D ?? 0 }} D</strong></span>
+      </header>
 
-      <!-- Human's turn -->
-      <div v-if="isBiddingTurn" class="bid-buttons">
-        <button class="btn btn-secondary" :disabled="busy" @click="declareBid('MUCK')">Weiter</button>
-        <button class="btn btn-primary" :disabled="busy" @click="declareBid('WENZ')">Wenz!</button>
-      </div>
-      <p v-else style="opacity: 0.6; font-style: italic;">Warte auf Ansage...</p>
-
-      <!-- Show hand (view only, no playing) -->
-      <div class="hand">
-        <PlayingCard v-for="card in biddingHand" :key="card.color + card.value" :card="card" />
-      </div>
-    </div>
-
-    <!-- Playing phase -->
-    <div v-else-if="phase === 'playing' && gameState">
-      <ScoreBoard :scores="gameState.scores" :match-scores="gameState.matchScores" />
-      <div style="text-align: center;">
-        <span class="game-type-badge" :class="gameState.gameType === 'WENZ' ? 'game-type-wenz' : 'game-type-muck'">
-          {{ gameState.gameType }}
-        </span>
-      </div>
-
-      <PlayerSlots
+      <GameBoard
+        :board="gameState.board"
         :players="gameState.players"
+        :scores="gameState.scores"
         :active-player-index="gameState.activePlayerIndex"
-        :my-player-index="myPlayerIndex ?? -1"
+        :my-player-index="myPlayerIndex ?? 0"
+        :last-trick="lastTrickWon"
       />
 
-      <div
-        class="status-banner"
-        role="status"
-        :class="isMyTurn ? 'your-turn' : 'waiting'"
-      >
-        {{ isMyTurn ? 'Du bist dran! Spiel eine Karte.' : `Warte auf ${activePlayerName}...` }}
-      </div>
-
-      <GameBoard :board="gameState.board" :my-player-index="myPlayerIndex ?? 0" />
-
-      <div v-if="isMyTurn && hintsAllowed" style="text-align: center; margin-top: 0.5rem;">
-        <button class="btn btn-secondary hint-btn" :disabled="busy || !aiAvailable" @click="requestHint">
-          Tipp
-        </button>
-        <p v-if="!aiAvailable" class="help-text">Kein KI-Modell geladen — Tipps sind nicht verfügbar.</p>
-      </div>
-      <p v-if="hintExplanation && hintsAllowed" role="status" class="hint-explanation panel">{{ hintExplanation }}</p>
-
-      <CardHand
-        :hand="gameState.hand"
-        :valid-cards="validCards"
-        :is-my-turn="isMyTurn && !busy"
-        :hint-card="hintsAllowed ? hintCard : null"
-        :lead-card="gameState.board[0]?.card"
-        :game-type="gameState.gameType"
-        @play-card="playCard"
-      />
-
-    </div>
-
-    <!-- Game over phase -->
-    <div v-else-if="phase === 'finished' && gameOver" class="game-over">
-      <h2>Spiel vorbei!</h2>
-      <div class="result">
-        <ScoreBoard :scores="gameOver.scores" :match-scores="gameOver.matchScores" />
-        <p v-if="gameOver.winningTeam === 'draw'" style="margin-top: 1rem;">
-          Unentschieden! ({{ gameOver.gamePoints }} Punkte)
-        </p>
-        <p v-else style="margin-top: 1rem;">
-          {{ winMessage }} (+{{ gameOver.gamePoints }} Matchpunkte)
-        </p>
-      </div>
-
-      <div style="display: flex; flex-direction: column; gap: 0.5rem; max-width: 350px; margin: 0 auto;">
-        <div v-for="p in gameOver.players" :key="p.index" class="player-seat">
-          <span>{{ p.name }}</span>
-          <span v-if="p.isAI" style="font-size: 0.75rem; opacity: 0.6;">(KI)</span>
-          <span style="margin-left: auto; font-size: 0.8rem;">Team {{ p.team }}</span>
+      <section class="turn-guide" :class="`guide-${guidance.kind}`" aria-label="Spielhinweis">
+        <span class="guide-symbol" aria-hidden="true">{{ guidance.kind === 'won' ? '✦' : guidance.kind === 'your-turn' ? '→' : '· · ·' }}</span>
+        <div class="guide-copy" role="status" aria-live="polite" aria-atomic="true">
+          <h2>{{ guidance.title }}</h2>
+          <p>{{ cardFeedback || guidance.message }}</p>
+          <p v-if="isMyTurn && hintsAllowed && !aiAvailable" class="guide-model-note">Kein KI-Modell geladen — Tipps sind nicht verfügbar.</p>
+          <p v-if="hintExplanation && hintsAllowed" class="guide-hint">{{ hintExplanation }}</p>
         </div>
-      </div>
+        <span v-if="remaining !== null" class="turn-clock" :class="{ 'clock-urgent': remaining <= 5 }" aria-label="Verbleibende Zugzeit">{{ remaining }} s</span>
+        <button v-if="isMyTurn && hintsAllowed" class="btn btn-secondary hint-btn" :disabled="busy || !aiAvailable" @click="requestHint">Tipp</button>
+      </section>
 
-      <!-- Match continues or match won -->
-      <div v-if="!gameOver.matchWinner" style="margin-top: 2rem;">
-        <div class="match-score">
-          Match: M {{ gameOver.matchScores.M ?? 0 }} – D {{ gameOver.matchScores.D ?? 0 }} (Ziel: 21)
-        </div>
-        <button v-if="isHost" class="btn btn-primary" :disabled="busy" style="margin-top: 1rem;" @click="startGame">
-          Nächstes Spiel
-        </button>
-        <p v-else class="waiting-text" style="margin-top: 1rem;">Warte auf Host...</p>
+      <div class="hand-dock">
+        <div class="hand-dock-label"><span>DEIN BLATT <span>{{ gameState.hand.length }} KARTEN</span></span><span class="hand-team-label">TEAM {{ myTeam }}</span></div>
+        <CardHand
+          :hand="gameState.hand"
+          :valid-cards="validCards"
+          :is-my-turn="isMyTurn && !busy"
+          :hint-card="hintsAllowed ? hintCard : null"
+          :lead-card="gameState.board[0]?.card"
+          :game-type="gameState.gameType"
+          @play-card="playCard"
+          @explain="cardFeedback = $event"
+        />
       </div>
-      <div v-else style="margin-top: 2rem;">
-        <h3>Team {{ gameOver.matchWinner }} gewinnt den Match!</h3>
-        <button class="btn btn-primary" style="margin-top: 1rem;" @click="goHome">
-          Neues Spiel
-        </button>
-      </div>
-    </div>
+    </section>
 
-    <!-- Loading -->
+    <MatchSummary
+      v-else-if="gameOver"
+      :result="gameOver"
+      :my-team="myTeam"
+      :is-host="isHost"
+      :host-name="lobbyPlayers.find(player => player.isHost)?.name || ''"
+      :busy="busy"
+      :game-type="gameState?.gameType || 'MUCK'"
+      @next-round="startGame"
+      @new-match="goHome"
+    />
+    </Transition>
+
     <div v-else class="lobby" style="padding-top: 5rem;">
       <p>{{ error && !connected ? 'Die Verbindung ist nicht verfügbar.' : 'Verbindung wird hergestellt…' }}</p>
       <NuxtLink v-if="error && !savedRoom()" class="btn btn-primary" :to="`/?room=${route.params.code}`">Erneut beitreten</NuxtLink>
@@ -228,11 +171,13 @@
 </template>
 
 <script setup lang="ts">
+import { cardPoints, playGuidance } from '~/utils/cards'
+
 const {
   phase, roomCode, myPlayerIndex, isHost,
   lobbyPlayers, gameState, validCards, isMyTurn,
   gameOver, error, isReconnecting, connected, connecting, pendingAction,
-  biddingHand, isBiddingTurn, biddingHistory,
+  biddingHand, isBiddingTurn, biddingHistory, biddingValidBids,
   seatAI, hintsAllowed, hintCard, hintExplanation, lastTrickWon,
   turnSeconds, pace, turnDeadline, aiAvailable,
   startGame, playCard, switchSeat, declareBid,
@@ -245,9 +190,35 @@ const route = useRoute()
 const busy = computed(() => !connected.value || connecting.value || isReconnecting.value || !!pendingAction.value)
 const shareMessage = ref('')
 const shareFallback = ref('')
+const cardFeedback = ref('')
 const now = ref(Date.now())
 let clock: ReturnType<typeof setInterval> | undefined
 const remaining = computed(() => turnDeadline.value ? Math.max(0, Math.ceil((turnDeadline.value - now.value) / 1000)) : null)
+const myTeam = computed(() => myPlayerIndex.value === null ? null : myPlayerIndex.value % 2 === 0 ? 'M' : 'D')
+const activePlayerName = computed(() => gameState.value?.players.find(player => player.index === gameState.value?.activePlayerIndex)?.name || 'Dein Mitspieler')
+const playerNames = computed(() => Object.fromEntries(lobbyPlayers.value.map(player => [player.index, player.name])))
+const seats = computed(() => [0, 1, 2, 3].map(index => ({ index, player: lobbyPlayers.value.find(player => player.index === index) || null })))
+const emptySeatIndices = computed(() => [0, 1, 2, 3].filter(index => !lobbyPlayers.value.some(player => player.index === index)))
+const trickNumber = computed(() => {
+  const state = gameState.value
+  return state ? Math.min(6, Math.max(1, state.round + (state.board.length === 4 ? 0 : 1))) : 1
+})
+
+const guidance = computed(() => {
+  const state = gameState.value
+  if (!state) return { kind: 'waiting', title: 'Einen Moment…', message: 'Der Spieltisch wird vorbereitet.' }
+  if (!connected.value || isReconnecting.value) return { kind: 'waiting', title: 'Verbindung wird wiederhergestellt', message: 'Dein Platz bleibt für dich reserviert.' }
+  if (state.board.length === 4 && lastTrickWon.value) {
+    const trick = lastTrickWon.value
+    const team = trick.winnerIndex % 2 === 0 ? 'M' : 'D'
+    const points = trick.cards.reduce((sum, card) => sum + cardPoints(card), 0)
+    return { kind: 'won', title: `${trick.winnerName} gewinnt den Stich`, message: `${points} Augen für ${team === myTeam.value ? 'euer Team' : `Team ${team}`}. ${trick.explanation.split('.')[0]}.` }
+  }
+  if (pendingAction.value === 'play_card') return { kind: 'waiting', title: 'Karte wird gespielt…', message: 'Wir warten auf die Bestätigung vom Tisch.' }
+  if (isMyTurn.value) return { kind: 'your-turn', ...playGuidance(state.hand, state.board[0]?.card, state.gameType) }
+  return { kind: 'waiting', title: `${activePlayerName.value} ist am Zug`, message: 'Lehn dich kurz zurück. Gleich geht’s weiter.' }
+})
+watch(() => [gameState.value?.board, gameState.value?.hand, isMyTurn.value, phase.value], () => { cardFeedback.value = '' })
 
 async function shareRoom() {
   const url = `${window.location.origin}/room/${roomCode.value || route.params.code}`
@@ -261,52 +232,10 @@ async function shareRoom() {
   }
 }
 
-const seats = computed(() => {
-  return [0, 1, 2, 3].map(index => ({
-    index,
-    player: lobbyPlayers.value.find(p => p.index === index) || null
-  }))
-})
-
-const emptySeatIndices = computed(() =>
-  [0, 1, 2, 3].filter(i => !lobbyPlayers.value.find(p => p.index === i))
-)
-
-const activePlayerName = computed(() => {
-  if (!gameState.value) return ''
-  const active = gameState.value.players.find(p => p.index === gameState.value!.activePlayerIndex)
-  return active?.name ?? '...'
-})
-
-const myTeam = computed(() => {
-  if (myPlayerIndex.value === null) return null
-  return myPlayerIndex.value % 2 === 0 ? 'M' : 'D'
-})
-
-const winMessage = computed(() => {
-  if (!gameOver.value) return ''
-  const won = gameOver.value.winningTeam === myTeam.value
-  return won ? 'Dein Team hat gewonnen!' : 'Dein Team hat verloren.'
-})
-
-function playerNameByIndex(index: number): string {
-  // Try from gameState players first, then biddingHistory context
-  const gs = gameState.value
-  if (gs) {
-    const p = gs.players.find(p => p.index === index)
-    if (p) return p.name
-  }
-  // Fallback: lobby or AI name
-  const lp = lobbyPlayers.value.find(p => p.index === index)
-  if (lp) return lp.name
-  return `KI ${index}`
-}
-
 function goHome() {
   disconnect()
   router.push('/')
 }
-
 onMounted(() => {
   clock = setInterval(() => { now.value = Date.now() }, 500)
   if (!roomCode.value) {

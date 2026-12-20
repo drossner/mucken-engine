@@ -31,7 +31,7 @@ export interface GameOver {
 }
 type Phase = 'landing' | 'lobby' | 'bidding' | 'playing' | 'finished'
 interface Session { roomCode: string; reconnectToken: string; playerName: string }
-interface Snapshot {
+export interface Snapshot {
   type: 'snapshot'
   phase: Exclude<Phase, 'landing'>
   playerIndex: number
@@ -88,6 +88,7 @@ const turnDeadline = ref<number | null>(null)
 const aiAvailable = ref(false)
 
 let ws: WebSocket | null = null
+let configuredSocketUrl = ''
 let session: Session | null = null
 let reconnectAttempt = 0
 let retryTimer: ReturnType<typeof setTimeout> | null = null
@@ -212,7 +213,7 @@ function connect(onOpen: () => void) {
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
   const host = import.meta.dev ? 'localhost:8080' : window.location.host
-  const socket = new WebSocket(`${protocol}//${host}/game`)
+  const socket = new WebSocket(configuredSocketUrl || `${protocol}//${host}/game`)
   ws = socket
   connecting.value = true
   error.value = null
@@ -339,6 +340,8 @@ function disconnect() {
 }
 
 export function useGameSocket() {
+  // Capture configuration during setup; reconnect timers run outside Nuxt context.
+  configuredSocketUrl = useRuntimeConfig().public.gameSocketUrl
   return {
     connected: readonly(connected), connecting: readonly(connecting),
     isReconnecting: readonly(isReconnecting), pendingAction: readonly(pendingAction),

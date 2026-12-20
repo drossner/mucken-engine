@@ -2,6 +2,7 @@
   <component
     :is="interactive ? 'button' : 'div'"
     :type="interactive ? 'button' : undefined"
+    :role="interactive ? undefined : 'img'"
     class="playing-card"
     :aria-label="faceDown ? 'Verdeckte Karte' : cardLabel(card)"
     :aria-disabled="interactive && !playable ? true : undefined"
@@ -19,7 +20,17 @@
         <SuitIcon :suit="card.color" :size="14" />
       </div>
       <div class="card-center">
-        <SuitIcon :suit="card.color" :size="40" />
+        <template v-if="isFaceCard">
+          <SuitIcon v-if="card.value === 'OBER'" class="portrait-suit portrait-suit-upper" :suit="card.color" :size="19" />
+          <CardPortrait :rank="card.value" />
+          <SuitIcon v-if="card.value !== 'OBER'" class="portrait-suit portrait-suit-lower" :suit="card.color" :size="19" />
+          <span class="portrait-rank" aria-hidden="true">{{ rankName }}</span>
+        </template>
+        <template v-else>
+          <span v-if="card.value === 'ASS'" class="ace-ornament" aria-hidden="true">✦</span>
+          <SuitIcon class="main-suit" :suit="card.color" :size="54" />
+          <span class="card-value-name" aria-hidden="true">{{ rankName }}</span>
+        </template>
       </div>
       <div class="card-corner bottom-right">
         <span class="corner-value">{{ valueLabel(card.value) }}</span>
@@ -55,6 +66,9 @@ function activate() {
 const isFaceCard = computed(() =>
   ['UNTER', 'OBER', 'KOENIG'].includes(props.card.value)
 )
+const rankName = computed(() => ({
+  NEUN: 'Neun', ZEHN: 'Zehn', UNTER: 'Unter', OBER: 'Ober', KOENIG: 'König', ASS: 'Ass'
+}[props.card.value] || props.card.value))
 
 function valueLabel(value: string): string {
   switch (value) {

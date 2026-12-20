@@ -1,0 +1,108 @@
+import { test, expect, type Page } from '@playwright/test'
+import { mockRoom, players, playingState } from '../fixtures/room'
+
+async function enterRoom(page: Page) {
+  await page.goto('/')
+  await page.getByRole('textbox', { name: 'Dein Name' }).fill('Anna')
+  await page.getByRole('button', { name: 'Neues Spiel erstellen' }).click()
+  await expect(page).toHaveURL(/\/room\/ABCD$/)
+}
+
+async function expectNoOverflow(page: Page) {
+  const widths = await page.evaluate(() => ({ content: document.documentElement.scrollWidth, viewport: window.innerWidth }))
+  expect(widths.content).toBeLessThanOrEqual(widths.viewport)
+}
+
+test('bidding keeps the illustrated hand visible and the table puts partners opposite', async ({ page }, testInfo) => {
+  const room = await mockRoom(page)
+  await enterRoom(page)
+  await page.getByRole('button', { name: 'Spiel starten', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Spielansage', exact: true })).toBeVisible()
+  await expect(page.locator('.bidding-hand .playing-card')).toHaveCount(6)
+  await expect(page.locator('.bidding-hand .card-portrait')).toHaveCount(3)
+  await expect(page.getByRole('img', { name: 'Eichel Ober', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Wenz!', exact: true })).toHaveAccessibleDescription(/Nur die vier Unter/)
+  await expect(page.getByRole('button', { name: 'Weiter', exact: true })).toHaveAccessibleDescription(/Wenn alle passen/)
+  await expectNoOverflow(page)
+  await page.screenshot({ path: testInfo.outputPath('bidding.png'), fullPage: true })
+  await page.getByRole('button', { name: 'Wenz!', exact: true }).click()
+
+  await expect(page.locator('.seat-north .table-player-name')).toHaveText('Leni')
+  await expect(page.locator('.seat-south .table-player-name')).toHaveText('Anna')
+  await expect(page.locator('.seat-west .table-player-name')).toHaveText('Bert')
+  await expect(page.locator('.seat-east .table-player-name')).toHaveText('Max')
+  await expect(page.locator('.turn-guide')).toContainText('Schellen bedienen')
+  await expect(page.locator('.seat-self')).toHaveClass(/seat-active/)
+  await expect(page.locator('.hand button.playable')).toHaveCount(1)
+  await expect(page.locator('.table-played-card')).toHaveCount(3)
+  await expectNoOverflow(page)
+  await page.screenshot({ path: testInfo.outputPath('table.png'), fullPage: true })
+
+  await page.locator('.hand button.playable').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.turn-guide')).toContainText('Leni gewinnt den Stich')
+  await expect(page.locator('.turn-guide')).toContainText('34 Augen für euer Team')
+  await expect(page.locator('.seat-north')).toHaveClass(/seat-trick-winner/)
+  await expect(page.locator('.table-played-card')).toHaveCount(4)
+  const current = room.current().gameState!
+  room.push({ gameState: { ...current, board: [] } })
+  await expect(page.locator('.table-played-card')).toHaveCount(0)
+  await expect(page.locator('.turn-guide')).toContainText('Leni ist am Zug')
+  await expect(page.locator('.seat-north')).toHaveClass(/seat-active/)
+})
+
+test('320px screens and reduced motion keep gameplay readable and functional', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await mockRoom(page)
+  await enterRoom(page)
+  await page.getByRole('button', { name: 'Spiel starten', exact: true }).click()
+  await expectNoOverflow(page)
+  await page.getByRole('button', { name: 'Wenz!', exact: true }).click()
+  await expect(page.locator('.hand button.playable')).toHaveCount(1)
+  await expectNoOverflow(page)
+  const duration = await page.locator('.hand .playing-card').first().evaluate(element => getComputedStyle(element).transitionDuration)
+  expect(duration.split(',').every(value => parseFloat(value) === 0)).toBe(true)
+  await page.locator('.hand button.playable').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.turn-guide')).toContainText('34 Augen')
+})
+
+for (const outcome of ['win', 'loss', 'draw', 'match'] as const) {
+  test(`round summary explains ${outcome} without misleading point awards`, async ({ page }, testInfo) => {
+    const room = await mockRoom(page)
+    await enterRoom(page)
+    const winner = outcome === 'draw' ? 'draw' : outcome === 'loss' ? 'D' : 'M'
+    room.push({
+      phase: 'finished',
+      gameState: playingState(),
+      gameOver: {
+        scores: outcome === 'draw' ? { M: 60, D: 60 } : outcome === 'loss' ? { M: 40, D: 80 } : { M: 82, D: 38 },
+        winningTeam: winner,
+        players,
+        gamePoints: 3,
+        matchScores: outcome === 'match' ? { M: 22, D: 6 } : { M: 4, D: 9 },
+        matchWinner: outcome === 'match' ? 'M' : null
+      }
+    })
+    await expect(page.getByRole('heading', { name: 'Spiel vorbei!', exact: true })).toBeVisible()
+    await expect(page.getByRole('progressbar', { name: 'Matchpunkte Team M' })).toHaveAttribute('aria-valuenow', outcome === 'match' ? '21' : '4')
+    if (outcome === 'draw') {
+      await expect(page.locator('.result-explanation')).toContainText('keine Matchpunkte')
+      await expect(page.locator('.scorecard-award', { hasText: '+3' })).toHaveCount(0)
+    } else {
+      await expect(page.locator('.round-winner .scorecard-team')).toContainText(`Team ${winner}`)
+      await expect(page.locator('.round-winner .scorecard-award')).toHaveText('+3 Matchpunkte')
+    }
+    await expectNoOverflow(page)
+    await page.screenshot({ path: testInfo.outputPath(`summary-${outcome}.png`), fullPage: true })
+    if (outcome === 'match') {
+      await expect(page.locator('.result-title')).toHaveText('Match gewonnen!')
+      await page.getByRole('button', { name: 'Neuer Match' }).click()
+      await expect(page).toHaveURL('/')
+    } else {
+      await page.getByRole('button', { name: 'Nächste Runde' }).click()
+      await expect(page.getByRole('heading', { name: 'Spielansage', exact: true })).toBeVisible()
+    }
+  })
+}
