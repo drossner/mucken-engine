@@ -108,14 +108,15 @@
         :history="biddingHistory"
         :auction-round="auctionRound"
         :next-bidder-index="nextBidderIndex"
+        :opening-announcement="!isAuction && gameState?.round === 0 ? lastAnnouncement : ''"
       >
         <template v-if="isAuction" #center>
           <div class="auction-center">
             <h2>Spielansage</h2>
+            <p class="auction-last" role="status" aria-live="polite" aria-atomic="true"><template v-if="lastAnnouncement"><span>Zuletzt</span><b>{{ lastAnnouncement }}</b></template></p>
             <strong role="status" aria-live="polite">{{ isBiddingTurn ? 'Du bist dran' : `${seatName(activeBidderIndex)} sagt an` }}</strong>
             <p v-if="nextBidderIndex !== null" class="auction-next">Danach: <b>{{ seatName(nextBidderIndex) }}</b><span v-if="nextBidderIndex === ((myPlayerIndex ?? 0) + 2) % 4">Dein Partner</span></p>
             <p v-else class="auction-next">Letzter Platz dieser Ansagerunde</p>
-            <span class="auction-direction">↻ Im Uhrzeigersinn</span>
             <span v-if="remaining !== null" class="turn-clock" :class="{ 'clock-urgent': remaining <= 5 }">{{ remaining }} s</span>
           </div>
         </template>
@@ -123,14 +124,14 @@
 
       <section v-if="!isAuction" class="turn-guide" :class="`guide-${guidance.kind}`" aria-label="Spielzug">
         <div class="guide-copy" role="status" aria-live="polite" aria-atomic="true">
-          <h2>{{ guidance.title }}</h2>
-          <span v-if="guidance.kind === 'won'">{{ guidance.message.split('.')[0] }}</span>
+          <h2 :title="guidance.title">{{ guidance.title }}</h2>
+          <span>{{ guidance.kind === 'won' ? guidance.message.split('.')[0] : '' }}</span>
         </div>
         <span v-if="remaining !== null" class="turn-clock" :class="{ 'clock-urgent': remaining <= 5 }" aria-label="Verbleibende Zugzeit">{{ remaining }} s</span>
-        <button v-if="isMyTurn && hintsAllowed" class="btn btn-secondary hint-btn" :disabled="busy || !aiAvailable" @click="requestHint">Tipp</button>
+        <button v-if="hintsAllowed" class="btn btn-secondary hint-btn" :class="{ 'hint-btn-idle': !isMyTurn }" :disabled="busy || !aiAvailable || !isMyTurn" @click="requestHint">Tipp</button>
       </section>
-      <p v-if="!isAuction && (cardFeedback || (hintExplanation && hintsAllowed))" class="action-feedback" role="status">{{ cardFeedback || hintExplanation }}</p>
 
+      <div class="player-area" :class="{ 'player-area-bidding': isAuction }">
       <div class="hand-dock">
         <div class="hand-dock-label"><span>DEIN BLATT <span>{{ tableHand.length }} KARTEN</span></span><span class="hand-team-label">TEAM {{ myTeam }}</span></div>
         <div v-if="isAuction" class="hand bidding-hand" aria-label="Deine Karten für die Ansage">
@@ -149,7 +150,9 @@
         />
       </div>
       <BiddingPanel v-if="isAuction" :is-my-turn="isBiddingTurn" :valid-bids="biddingValidBids" :busy="busy" @bid="declareBid" />
-      <details v-else class="play-help">
+      </div>
+      <p v-if="!isAuction && (cardFeedback || (hintExplanation && hintsAllowed))" class="action-feedback" role="status">{{ cardFeedback || hintExplanation }}</p>
+      <details v-if="!isAuction" class="play-help">
         <summary>Ansagen &amp; Spielhilfe</summary>
         <ol v-if="biddingHistory.length" class="auction-log" aria-label="Bisherige Ansagen">
           <li v-for="(call, index) in biddingHistory" :key="index">R{{ call.round || 1 }} · {{ seatName(call.playerIndex) }}: <strong>{{ bidLabel(call.declaredType) }}</strong></li>
@@ -224,6 +227,13 @@ const tablePlayers = computed(() => isAuction.value ? [0, 1, 2, 3].map(index => 
   isAI: !lobbyPlayers.value.some(player => player.index === index), cardsRemaining: 6
 })) : gameState.value?.players || [])
 const nextBidderIndex = computed(() => isAuction.value ? nextBidder(biddingHistory.value, activeBidderIndex.value, forehandIndex.value, auctionRound.value) : null)
+const lastAnnouncement = computed(() => {
+  const counter = contract.value?.counters.at(-1)
+  if (counter) return `${seatName(counter.playerIndex)} gibt ${counter.counter === 'RE' ? 'Re' : 'Kontra'}`
+  const call = biddingHistory.value.at(-1)
+  if (!call) return ''
+  return call.declaredType === 'PASS' ? `${seatName(call.playerIndex)} passt` : `${seatName(call.playerIndex)} sagt ${bidLabel(call.declaredType)}`
+})
 const activePlayerName = computed(() => gameState.value?.players.find(player => player.index === gameState.value?.activePlayerIndex)?.name || 'Dein Mitspieler')
 const playerNames = computed(() => Object.fromEntries(lobbyPlayers.value.map(player => [player.index, player.name])))
 function seatName(index: number | null) {

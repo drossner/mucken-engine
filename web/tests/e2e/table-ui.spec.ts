@@ -105,6 +105,94 @@ test('320px screens and reduced motion keep gameplay readable and functional', a
   await expect(page.locator('.turn-guide')).toContainText('34 Augen')
 })
 
+test('trick points and changing turn controls never shift the hand down', async ({ page }) => {
+  const room = await mockRoom(page)
+  await enterRoom(page)
+  const state = playingState()
+  const cards = [
+    { color: 'EICHEL', value: 'OBER' },
+    { color: 'HERZ', value: 'UNTER' },
+    { color: 'GRUEN', value: 'KOENIG' },
+    { color: 'SCHELLEN', value: 'ZEHN' }
+  ]
+  for (const width of [1366, 393, 320]) {
+    await page.setViewportSize({ width, height: 900 })
+    room.push({ phase: 'playing', gameState: state, validCards: [state.hand[3]!], lastTrick: null,
+      turnDeadline: Date.now() + 30_000, lobby: { ...room.current().lobby, hintsAllowed: true } })
+    await expect(page.getByRole('button', { name: 'Tipp', exact: true })).toBeVisible()
+    const before = (await page.locator('.hand-dock').boundingBox())!.y
+    room.push({
+      gameState: { ...state, board: cards.map((card, playerIndex) => ({ card, playerIndex, playerName: players[playerIndex]!.name })),
+        activePlayerIndex: 1, round: 2, hand: state.hand.slice(1) },
+      validCards: [], turnDeadline: null,
+      lastTrick: { winnerIndex: 1, winnerName: 'Bert', cards, scores: { M: 12, D: 43 }, explanation: '19 Augen für Team D.' }
+    })
+    await expect(page.locator('.turn-guide')).toContainText('19 Augen für Team D')
+    await expect(page.getByRole('button', { name: 'Tipp', exact: true })).toBeHidden()
+    await expect.poll(async () => (await page.locator('.hand-dock').boundingBox())!.y).toBeCloseTo(before, 0)
+    room.push({ gameState: { ...state, board: [], activePlayerIndex: 1, round: 2 }, validCards: [],
+      lobby: { ...room.current().lobby, hintsAllowed: false } })
+    await expect(page.locator('.turn-guide')).toContainText('Bert ist am Zug')
+    await expect.poll(async () => (await page.locator('.hand-dock').boundingBox())!.y).toBeCloseTo(before, 0)
+    await expectNoOverflow(page)
+  }
+})
+
+test('wide desktop uses the available space with readable names and larger cards', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  await mockRoom(page)
+  await enterRoom(page)
+  await page.getByRole('button', { name: 'Spiel starten', exact: true }).click()
+  const table = await page.locator('.game-table').boundingBox()
+  const hand = await page.locator('.hand-dock').boundingBox()
+  const controls = await page.locator('.bid-controls').boundingBox()
+  const card = await page.locator('.bidding-hand .playing-card').first().boundingBox()
+  const felt = await page.locator('.table-felt').boundingBox()
+  expect(table!.width).toBeGreaterThan(1550)
+  expect(felt!.height).toBeGreaterThan(card!.height * 2.4)
+  expect(card!.width).toBeGreaterThanOrEqual(128)
+  expect(controls!.x).toBeGreaterThanOrEqual(hand!.x + hand!.width)
+  const fontSize = await page.locator('.seat-north .table-player-name').evaluate(element => parseFloat(getComputedStyle(element).fontSize))
+  expect(fontSize).toBeGreaterThanOrEqual(16)
+  await expectNoOverflow(page)
+  await page.screenshot({ path: testInfo.outputPath('wide-table.png'), fullPage: true })
+})
+
+test('latest bid remains clear and the final announcement is visible before the first card', async ({ page }) => {
+  const room = await mockRoom(page)
+  await enterRoom(page)
+  await page.getByRole('button', { name: 'Spiel starten', exact: true }).click()
+  room.push({
+    activeBidderIndex: 3, validBids: [],
+    biddingHistory: [{ playerIndex: 2, declaredType: 'WENZ', round: 1 }]
+  })
+  await expect(page.locator('.auction-last')).toContainText('Leni sagt Wenz!')
+  await expect(page.locator('.auction-center > strong')).toContainText('Max sagt an')
+  room.push({ biddingHistory: [
+    { playerIndex: 2, declaredType: 'WENZ', round: 1 },
+    { playerIndex: 3, declaredType: 'PASS', round: 1 }
+  ] })
+  await expect(page.locator('.auction-last')).toContainText('Max passt')
+  room.push({ phase: 'playing', gameState: { ...playingState(), board: [], round: 0 } })
+  await expect(page.locator('.table-opening')).toContainText('Max passt')
+  room.push({ gameState: playingState() })
+  await expect(page.locator('.table-opening')).toHaveCount(0)
+  await expectNoOverflow(page)
+})
+
+test('tablet and landscape layouts remain usable without horizontal scrolling', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await mockRoom(page)
+  await enterRoom(page)
+  await page.getByRole('button', { name: 'Spiel starten', exact: true }).click()
+  await expectNoOverflow(page)
+  await page.setViewportSize({ width: 844, height: 390 })
+  await expectNoOverflow(page)
+  await page.getByRole('button', { name: 'Wenz!', exact: true }).click()
+  await expect(page.locator('.hand button.playable')).toHaveCount(1)
+  await expectNoOverflow(page)
+})
+
 test('higher bids and Kontra show the announced requirement and doubled stake', async ({ page }) => {
   const room = await mockRoom(page)
   await enterRoom(page)

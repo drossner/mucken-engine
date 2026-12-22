@@ -199,6 +199,11 @@ body {
 .auction-next b { color: #f4e3bf; }
 .auction-next span { display: block; font-size: .6rem; color: #b9d1b3; }
 .auction-direction { color: #bbcca9; font-size: .62rem; }
+.auction-last { display: flex; flex-direction: column; justify-content: center; gap: .15rem; min-height: 2.8em; max-width: 100%; color: #fff0cc; font-size: .85rem; line-height: 1.35; overflow-wrap: anywhere; }
+.auction-last > span, .table-opening > span { color: #d3d9bb; font-size: .7em; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; }
+.auction-last b { font-weight: 600; }
+.table-opening { height: 100%; display: flex; flex-direction: column; gap: .6rem; align-items: center; justify-content: center; text-align: center; color: #fff0cc; padding: .5rem; }
+.table-opening strong { font: 700 1.3rem/1.35 Georgia, serif; overflow-wrap: anywhere; }
 .seat-next .seat-avatar { border-style: dashed; border-color: #c9d6b1; }
 .seat-turn-label, .seat-next-label, .seat-turn-placeholder { font-size: .6rem; font-weight: 700; min-height: 16px; }
 .seat-turn-label { color: #ffe0a4; }
@@ -242,6 +247,10 @@ body {
 .score-breakdown { background: #102f2866; border: 1px solid #baa06b55; border-radius: 10px; padding: .85rem; margin: -.5rem 0 1.5rem; font-size: .75rem; line-height: 1.7; color: #d7ddc6; }
 .score-breakdown > strong { color: #f0cf91; }
 .room-page-at-table .turn-guide { min-height: 38px; padding: .4rem .6rem; border: 0; border-radius: 0; background: none; }
+.room-page-at-table .guide-copy { height: 4.25rem; display: grid; grid-template-rows: minmax(0, 1fr) 1.4em; align-items: center; }
+.room-page-at-table .guide-copy h2 { max-height: 100%; overflow-y: auto; overflow-wrap: anywhere; }
+.room-page-at-table .guide-copy > span { display: block; line-height: 1.4; }
+.turn-guide .hint-btn-idle { visibility: hidden; pointer-events: none; }
 .room-page-at-table .guide-copy h2 { font-size: .85rem; }
 .room-page-at-table .guide-copy > span { font-size: .7rem; color: #d7d0ac; }
 .room-page-at-table .hand-dock { padding-top: .3rem; }
@@ -284,6 +293,80 @@ body {
 .summary-footnote { color: #9fb096; font-size: .65rem; margin-top: .9rem; }
 .summary-waiting { color: #d6dfc9; font-size: .8rem; line-height: 1.6; }
 .match-winner-line { color: #f1d390; font: 700 1.3rem Georgia, serif; margin-bottom: 1rem; }
+
+/* Use the desktop viewport instead of shrinking the entire game into a narrow column. */
+@media (min-width: 900px) {
+  .room-page-at-table { max-width: 1760px; padding: 1.25rem 2rem; }
+  .room-page-at-table .playing-layout { max-width: none; }
+  .room-page-at-table .room-toolbar { margin-bottom: 1rem; }
+  .room-page-at-table .room-code-badge { font-size: .95rem; }
+  .room-page-at-table .room-toolbar .btn { font-size: 1rem; min-height: 44px; }
+  .table-game-header { padding: .4rem .8rem; }
+  .table-game-header .game-type-badge, .trick-number { font-size: 1rem; }
+  .compact-match-score { font-size: .9rem; }
+  .compact-match-score strong { font-size: 1.15rem; }
+  .game-table {
+    --card-w: clamp(100px, 7.5vw, 120px);
+    --card-h: calc(var(--card-w) * 1.45);
+    grid-template-columns: minmax(160px, 1fr) minmax(300px, 2fr) minmax(160px, 1fr);
+    /* A deeper playing surface keeps the oval proportional to the large cards. */
+    grid-template-rows: 120px clamp(290px, 22vw, 350px) 110px;
+    padding: .7rem 1.5rem;
+  }
+  .table-felt { inset: 52px 25px 48px; }
+  .table-seat { width: clamp(165px, 14vw, 220px); gap: 4px; }
+  .seat-avatar { width: 48px; height: 48px; font-size: 1rem; }
+  .seat-self .seat-avatar { width: 42px; height: 42px; font-size: .95rem; }
+  .table-player-name { font-size: clamp(1.05rem, 1.3vw, 1.3rem); }
+  .table-player-role, .seat-score { font-size: .9rem; }
+  .seat-card-count { font-size: .8rem; right: 12px; top: 28px; }
+  .seat-turn-label, .seat-next-label, .seat-turn-placeholder { font-size: .85rem; min-height: 20px; }
+  .seat-bids { max-height: 88px; }
+  .seat-bids li { font-size: .95rem; padding: .25rem .55rem; }
+  .seat-bids small { font-size: .75rem; }
+  .seat-bid-open { font-size: .85rem; }
+  .auction-center { gap: .6rem; }
+  .auction-center h2 { font-size: .9rem; }
+  .auction-center > strong { font-size: clamp(1.75rem, 2vw, 2.25rem); }
+  .auction-last { font-size: 1.1rem; }
+  .auction-next { font-size: 1rem; }
+  .auction-next span { font-size: .85rem; }
+  .table-opening strong { font-size: 1.75rem; }
+  .table-opening > span { font-size: .9rem; }
+  .hand-dock {
+    --card-w: clamp(112px, 8.5vw, 140px);
+    --card-h: calc(var(--card-w) * 1.45);
+    --hand-overlap: -16px;
+    max-width: 980px;
+  }
+  .hand-dock-label { font-size: .85rem; }
+  .playing-card .corner-value { font-size: 1.4rem; }
+  .playing-card .portrait-rank, .playing-card .card-value-name { font-size: .65rem; }
+  .playing-card .portrait-suit { width: 24px; height: 24px; }
+  .bid-controls { max-width: 920px; }
+  .bid-option, .bid-pass-button { min-height: 54px; font-size: 1.15rem; }
+  .bid-option > strong { font-size: 1.3rem; }
+  .bid-option .bid-value, .advanced-bids summary { font-size: .9rem; }
+  .advanced-bids .bid-option > strong { font-size: 1.1rem; }
+  .contract-heading h3 { font-size: 1.2rem; }
+  .contract-heading .section-eyebrow { font-size: .8rem; }
+  .contract-stake { font-size: 1.1rem; }
+  .contract-stake small { font-size: .8rem; }
+  .contract-details, .counter-history, .counter-actions .btn { font-size: .9rem; }
+  .counter-actions .btn { min-height: 44px; }
+  .contract-target, .contract-footnote { font-size: 1rem; }
+  .room-page-at-table .guide-copy h2 { font-size: 1.1rem; }
+  .room-page-at-table .guide-copy > span, .turn-clock { font-size: 1rem; }
+  .room-page-at-table .rules-guide, .play-help { max-width: none; font-size: .95rem; }
+  .play-help p, .action-feedback { font-size: 1rem; }
+}
+
+@media (min-width: 1200px) {
+  .player-area-bidding { display: grid; grid-template-columns: minmax(0, 1fr) clamp(270px, 22vw, 340px); align-items: center; gap: 1.5rem; }
+  .player-area-bidding .hand-dock { width: 100%; }
+  .player-area-bidding .bid-controls { width: 100%; margin: .5rem 0; }
+  .player-area-bidding .bid-primary-actions { grid-template-columns: 1fr; }
+}
 
 @media (max-width: 600px) {
   .room-page { padding: .8rem .75rem; }
@@ -360,8 +443,11 @@ body {
   .scorecard-members { min-height: 3em; }
   .room-page .rules-guide { padding: 1rem; font-size: .8rem; }
   .room-page-at-table .game-table { grid-template-rows: 92px 152px 80px; margin: .2rem 0; }
+  .room-page-at-table .table-bidding { grid-template-rows: 92px 180px 80px; }
   .auction-center { gap: .4rem; }
   .auction-center > strong { font-size: 1.1rem; }
+  .auction-last { font-size: .72rem; }
+  .table-opening strong { font-size: 1rem; }
   .auction-next { font-size: .65rem; }
   .auction-center h2, .auction-direction { font-size: .5rem; letter-spacing: .04em; }
   .table-bidding .seat-avatar { width: 27px; height: 27px; font-size: .6rem; }

@@ -96,6 +96,8 @@ As with card-play training, numbered intermediate models go to
 - A four-seat felt table with your partner opposite, seat-local scores, and card/trick animations
 - An original inline-SVG illustrated deck and a shared bidding/play table, with declarations at each seat and clear current/next bidder markers
 - Compact bidding controls, with explanations and rules collapsed by default
+- Larger, fluid desktop tables and cards, with bidding actions beside the hand on wide screens
+- Separate AI auction pacing (normal 1.8 s, fast 1.08 s, relaxed 2.7 s) and a readable latest-announcement display; card-play speed is unchanged
 - Round summaries with explicit point awards and progress toward 21 match points
 - Real Muck/Wenz declarations, Schneider/Schwarz overcalls, Pflichtmuck, and Kontra/Re with server-validated actions
 

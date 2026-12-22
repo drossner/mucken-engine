@@ -26,8 +26,19 @@ data class RoomTiming(
     val aiMillis: Long = 800,
     val trickMillis: Long = 2500,
     val disconnectGraceMillis: Long = 10_000,
-    val idleMillis: Long = 30 * 60_000
-)
+    val idleMillis: Long = 30 * 60_000,
+    // Keep injected fast test timings fast, but allow a readable pause in real auctions.
+    val biddingMillis: Long = aiMillis * 9 / 4
+) {
+    internal fun aiDelay(pace: String, bidding: Boolean): Long {
+        val factor = if (bidding) {
+            when (pace) { "fast" -> .6; "relaxed" -> 1.5; else -> 1.0 }
+        } else {
+            when (pace) { "fast" -> .2; "relaxed" -> 1.8; else -> 1.0 }
+        }
+        return ((if (bidding) biddingMillis else aiMillis) * factor).toLong()
+    }
+}
 
 private data class Seat(
     val name: String,
@@ -259,7 +270,7 @@ class GameRoom(
         }
     }
 
-    private fun scheduleTurn() {
+    private fun scheduleTurn(afterAuction: Boolean = false) {
         val index = activeIndex() ?: return
         val human = connected(index)
         val reserved = index in seats
@@ -274,7 +285,7 @@ class GameRoom(
                 val remaining = humanDeadline?.let { (it - System.currentTimeMillis()).coerceAtLeast(0) }
                 schedule(minOf(timing.disconnectGraceMillis, remaining ?: timing.disconnectGraceMillis), visibleDeadline = true) { automaticTurn(index) }
             }
-            else -> schedule(delayFor(timing.aiMillis)) { automaticTurn(index) }
+            else -> schedule(timing.aiDelay(pace, state == RoomState.BIDDING || afterAuction)) { automaticTurn(index) }
         }
     }
 
@@ -316,7 +327,7 @@ class GameRoom(
         humanDeadline = null
         bidding!!.announce(index, bid)
         if (bidding!!.completed) beginPlay()
-        scheduleTurn()
+        scheduleTurn(afterAuction = bidding!!.completed)
         broadcast()
     }
 
@@ -332,7 +343,7 @@ class GameRoom(
             humanDeadline = null
             bidding!!.counter(index)
             beginPlay()
-            scheduleTurn()
+            scheduleTurn(afterAuction = true)
         } else {
             announceCounter(game!!, index, counter)
         }

@@ -51,7 +51,11 @@
 
     <div class="table-center">
       <slot name="center">
-      <div v-if="board.length === 0" class="table-stamp" aria-hidden="true">
+      <div v-if="board.length === 0 && openingAnnouncement" class="table-opening" role="status">
+        <span>Letzte Ansage</span>
+        <strong>{{ openingAnnouncement }}</strong>
+      </div>
+      <div v-else-if="board.length === 0" class="table-stamp" aria-hidden="true">
         <span class="table-stamp-diamond">◆</span>
         <span>MUCKEN</span>
         <small>GUT BLATT</small>
@@ -101,7 +105,8 @@ const props = withDefaults(defineProps<{
   history?: readonly PublicBid[]
   auctionRound?: number
   nextBidderIndex?: number | null
-}>(), { phase: 'playing', history: () => [], auctionRound: 1, nextBidderIndex: null })
+  openingAnnouncement?: string
+}>(), { phase: 'playing', history: () => [], auctionRound: 1, nextBidderIndex: null, openingAnnouncement: '' })
 
 const positions = ['south', 'west', 'north', 'east'] as const
 function position(offset: number) { return positions[offset] || 'south' }
