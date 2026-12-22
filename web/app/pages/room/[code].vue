@@ -1,5 +1,5 @@
 <template>
-  <div class="container room-page">
+  <div class="container room-page" :class="{ 'room-page-at-table': phase === 'bidding' || phase === 'playing' }">
     <nav class="room-toolbar" aria-label="Raumaktionen">
       <div class="room-identity">
         <span class="room-wordmark">Mucken<span>AM SPIELTISCH</span></span>
@@ -79,78 +79,84 @@
       <p v-else class="waiting-text">Warte auf Host...</p>
     </div>
 
-    <BiddingPanel
-      v-else-if="phase === 'bidding'"
-      :hand="biddingHand"
-      :history="biddingHistory"
-      :player-names="playerNames"
-      :is-my-turn="isBiddingTurn"
-      :valid-bids="biddingValidBids"
-      :busy="busy"
-      :remaining="remaining"
-      :dealer-name="seatName(dealerIndex)"
-      :forehand-name="seatName(forehandIndex)"
-      :active-bidder-name="seatName(activeBidderIndex)"
-      :auction-round="auctionRound"
-      :contract="contract"
-      :legal-counters="legalCounters"
-      @bid="declareBid"
-      @counter="announceCounter"
-    />
-
     <Transition
-      v-else-if="(phase === 'playing' && gameState) || (phase === 'finished' && gameOver)"
+      v-else-if="phase === 'bidding' || (phase === 'playing' && gameState) || (phase === 'finished' && gameOver)"
       name="round-finish"
       mode="out-in"
       @before-leave="element => element.setAttribute('inert', '')"
     >
-    <section v-if="phase === 'playing' && gameState" class="playing-layout" aria-label="Laufendes Spiel">
+    <section v-if="isAuction || (phase === 'playing' && gameState)" key="table" class="playing-layout" :aria-label="isAuction ? 'Ansagen am Spieltisch' : 'Laufendes Spiel'">
       <header class="table-game-header">
         <div>
-          <span class="game-type-badge" :class="gameState.gameType === 'WENZ' ? 'game-type-wenz' : 'game-type-muck'">{{ gameState.gameType === 'WENZ' ? 'Wenz' : gameState.gameType === 'PFLICHT_MUCK' ? 'Pflichtmuck' : 'Muck' }}</span>
-          <span class="trick-number">Stich {{ trickNumber }} <span>/ 6</span></span>
+          <span class="game-type-badge">{{ isAuction ? 'Ansage' : gameState?.gameType === 'WENZ' ? 'Wenz' : gameState?.gameType === 'PFLICHT_MUCK' ? 'Pflichtmuck' : 'Muck' }}</span>
+          <span class="trick-number">{{ isAuction ? `Runde ${auctionRound}` : `Stich ${trickNumber}` }} <span v-if="!isAuction">/ 6</span></span>
         </div>
-        <span class="compact-match-score" aria-label="Matchpunkte">Match <strong>M {{ gameState.matchScores.M ?? 0 }} <span>:</span> {{ gameState.matchScores.D ?? 0 }} D</strong></span>
+        <span class="compact-match-score" aria-label="Matchpunkte">Bis 21 <strong>Wir {{ tableMatchScores[myTeam || 'M'] ?? 0 }} <span>:</span> {{ tableMatchScores[myTeam === 'M' ? 'D' : 'M'] ?? 0 }} Gegner</strong></span>
       </header>
-      <p v-if="dealerIndex !== null && forehandIndex !== null" class="round-order">Geber: <strong>{{ seatName(dealerIndex) }}</strong> · Vorhand: <strong>{{ seatName(forehandIndex) }}</strong></p>
       <ContractInfo v-if="contract" :contract="contract" :player-names="playerNames" :legal-counters="legalCounters" :busy="busy" @counter="announceCounter" />
 
       <GameBoard
-        :board="gameState.board"
-        :players="gameState.players"
-        :scores="gameState.scores"
-        :active-player-index="gameState.activePlayerIndex"
+        :board="isAuction ? [] : gameState?.board || []"
+        :players="tablePlayers"
+        :scores="gameState?.scores || { M: 0, D: 0 }"
+        :active-player-index="isAuction ? activeBidderIndex ?? -1 : gameState?.activePlayerIndex ?? -1"
         :my-player-index="myPlayerIndex ?? 0"
         :last-trick="lastTrickWon"
         :dealer-index="dealerIndex"
         :forehand-index="forehandIndex"
-      />
+        :phase="isAuction ? 'bidding' : 'playing'"
+        :history="biddingHistory"
+        :auction-round="auctionRound"
+        :next-bidder-index="nextBidderIndex"
+      >
+        <template v-if="isAuction" #center>
+          <div class="auction-center">
+            <h2>Spielansage</h2>
+            <strong role="status" aria-live="polite">{{ isBiddingTurn ? 'Du bist dran' : `${seatName(activeBidderIndex)} sagt an` }}</strong>
+            <p v-if="nextBidderIndex !== null" class="auction-next">Danach: <b>{{ seatName(nextBidderIndex) }}</b><span v-if="nextBidderIndex === ((myPlayerIndex ?? 0) + 2) % 4">Dein Partner</span></p>
+            <p v-else class="auction-next">Letzter Platz dieser Ansagerunde</p>
+            <span class="auction-direction">↻ Im Uhrzeigersinn</span>
+            <span v-if="remaining !== null" class="turn-clock" :class="{ 'clock-urgent': remaining <= 5 }">{{ remaining }} s</span>
+          </div>
+        </template>
+      </GameBoard>
 
-      <section class="turn-guide" :class="`guide-${guidance.kind}`" aria-label="Spielhinweis">
-        <span class="guide-symbol" aria-hidden="true">{{ guidance.kind === 'won' ? '✦' : guidance.kind === 'your-turn' ? '→' : '· · ·' }}</span>
+      <section v-if="!isAuction" class="turn-guide" :class="`guide-${guidance.kind}`" aria-label="Spielzug">
         <div class="guide-copy" role="status" aria-live="polite" aria-atomic="true">
           <h2>{{ guidance.title }}</h2>
-          <p>{{ cardFeedback || guidance.message }}</p>
-          <p v-if="isMyTurn && hintsAllowed && !aiAvailable" class="guide-model-note">Kein KI-Modell geladen — Tipps sind nicht verfügbar.</p>
-          <p v-if="hintExplanation && hintsAllowed" class="guide-hint">{{ hintExplanation }}</p>
+          <span v-if="guidance.kind === 'won'">{{ guidance.message.split('.')[0] }}</span>
         </div>
         <span v-if="remaining !== null" class="turn-clock" :class="{ 'clock-urgent': remaining <= 5 }" aria-label="Verbleibende Zugzeit">{{ remaining }} s</span>
         <button v-if="isMyTurn && hintsAllowed" class="btn btn-secondary hint-btn" :disabled="busy || !aiAvailable" @click="requestHint">Tipp</button>
       </section>
+      <p v-if="!isAuction && (cardFeedback || (hintExplanation && hintsAllowed))" class="action-feedback" role="status">{{ cardFeedback || hintExplanation }}</p>
 
       <div class="hand-dock">
-        <div class="hand-dock-label"><span>DEIN BLATT <span>{{ gameState.hand.length }} KARTEN</span></span><span class="hand-team-label">TEAM {{ myTeam }}</span></div>
+        <div class="hand-dock-label"><span>DEIN BLATT <span>{{ tableHand.length }} KARTEN</span></span><span class="hand-team-label">TEAM {{ myTeam }}</span></div>
+        <div v-if="isAuction" class="hand bidding-hand" aria-label="Deine Karten für die Ansage">
+          <PlayingCard v-for="card in tableHand" :key="card.color + card.value" :card="card" />
+        </div>
         <CardHand
-          :hand="gameState.hand"
+          v-else
+          :hand="tableHand"
           :valid-cards="validCards"
           :is-my-turn="isMyTurn && !busy"
           :hint-card="hintsAllowed ? hintCard : null"
-          :lead-card="gameState.board[0]?.card"
-          :game-type="gameState.gameType"
+          :lead-card="gameState?.board[0]?.card"
+          :game-type="gameState?.gameType || 'MUCK'"
           @play-card="playCard"
           @explain="cardFeedback = $event"
         />
       </div>
+      <BiddingPanel v-if="isAuction" :is-my-turn="isBiddingTurn" :valid-bids="biddingValidBids" :busy="busy" @bid="declareBid" />
+      <details v-else class="play-help">
+        <summary>Ansagen &amp; Spielhilfe</summary>
+        <ol v-if="biddingHistory.length" class="auction-log" aria-label="Bisherige Ansagen">
+          <li v-for="(call, index) in biddingHistory" :key="index">R{{ call.round || 1 }} · {{ seatName(call.playerIndex) }}: <strong>{{ bidLabel(call.declaredType) }}</strong></li>
+        </ol>
+        <p>{{ guidance.message }}</p>
+        <p v-if="hintsAllowed && !aiAvailable">Kein KI-Modell geladen — Tipps sind nicht verfügbar.</p>
+      </details>
     </section>
 
     <MatchSummary
@@ -183,6 +189,8 @@
 
 <script setup lang="ts">
 import { cardPoints, playGuidance } from '~/utils/cards'
+import { nextBidder } from '~/utils/bidding'
+import { bidLabel } from '~/utils/contracts'
 
 const {
   phase, roomCode, myPlayerIndex, isHost,
@@ -192,7 +200,7 @@ const {
   seatAI, hintsAllowed, hintCard, hintExplanation, lastTrickWon,
   turnSeconds, pace, turnDeadline, aiAvailable,
   dealerIndex, forehandIndex, activeBidderIndex,
-  auctionRound, contract, legalCounters, announceCounter,
+  auctionRound, contract, legalCounters, announceCounter, matchScores,
   startGame, playCard, switchSeat, declareBid,
   setSeatAI, setHintsAllowed, setRoomSettings, requestHint, disconnect,
   restoreSession, retryReconnect, savedRoom
@@ -208,6 +216,14 @@ const now = ref(Date.now())
 let clock: ReturnType<typeof setInterval> | undefined
 const remaining = computed(() => turnDeadline.value ? Math.max(0, Math.ceil((turnDeadline.value - now.value) / 1000)) : null)
 const myTeam = computed(() => myPlayerIndex.value === null ? null : myPlayerIndex.value % 2 === 0 ? 'M' : 'D')
+const isAuction = computed(() => phase.value === 'bidding')
+const tableHand = computed(() => isAuction.value ? biddingHand.value : gameState.value?.hand || [])
+const tableMatchScores = computed(() => isAuction.value ? matchScores.value : gameState.value?.matchScores || matchScores.value)
+const tablePlayers = computed(() => isAuction.value ? [0, 1, 2, 3].map(index => ({
+  index, name: seatName(index), team: index % 2 === 0 ? 'M' : 'D',
+  isAI: !lobbyPlayers.value.some(player => player.index === index), cardsRemaining: 6
+})) : gameState.value?.players || [])
+const nextBidderIndex = computed(() => isAuction.value ? nextBidder(biddingHistory.value, activeBidderIndex.value, forehandIndex.value, auctionRound.value) : null)
 const activePlayerName = computed(() => gameState.value?.players.find(player => player.index === gameState.value?.activePlayerIndex)?.name || 'Dein Mitspieler')
 const playerNames = computed(() => Object.fromEntries(lobbyPlayers.value.map(player => [player.index, player.name])))
 function seatName(index: number | null) {

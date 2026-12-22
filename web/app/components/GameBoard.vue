@@ -1,5 +1,5 @@
 <template>
-  <section class="game-table" :class="{ 'table-trick-complete': board.length === 4 }" aria-label="Spieltisch">
+  <section class="game-table" :class="{ 'table-trick-complete': board.length === 4, 'table-bidding': phase === 'bidding' }" aria-label="Spieltisch">
     <div class="table-felt" aria-hidden="true">
       <div class="table-inlay"></div>
     </div>
@@ -13,6 +13,7 @@
         { 'seat-active': playerAt(offset)?.index === activePlayerIndex && board.length !== 4,
           'seat-self': offset === 0,
           'seat-partner': offset === 2,
+          'seat-next': phase === 'bidding' && playerAt(offset)?.index === nextBidderIndex,
           'seat-trick-winner': board.length === 4 && lastTrick?.winnerIndex === playerAt(offset)?.index }
       ]"
       :aria-label="seatLabel(offset)"
@@ -28,16 +29,28 @@
         {{ offset === 0 ? 'Du' : offset === 2 ? 'Dein Partner' : 'Gegner' }}
         <span v-if="playerAt(offset)?.isAI"> · KI</span>
       </span>
-      <span class="seat-score" :class="`seat-score-${playerAt(offset)?.team || 'M'}`">
+      <template v-if="phase === 'bidding'">
+        <span v-if="playerAt(offset)?.index === activePlayerIndex" class="seat-turn-label">Jetzt dran</span>
+        <span v-else-if="playerAt(offset)?.index === nextBidderIndex" class="seat-next-label">Als Nächstes</span>
+        <span v-else class="seat-turn-placeholder" aria-hidden="true">·</span>
+        <ol v-if="seatBids(offset).length" class="seat-bids" :aria-label="`${playerAt(offset)?.name}: Ansagen`">
+          <li v-for="(call, index) in seatBids(offset)" :key="index" :class="{ 'seat-bid-pass': call.declaredType === 'PASS', 'seat-bid-old': (call.round ?? 1) < auctionRound }">
+            <small>R{{ call.round ?? 1 }}</small> {{ bidLabel(call.declaredType) }}
+          </li>
+        </ol>
+        <span v-else class="seat-bid-open">Noch keine Ansage</span>
+      </template>
+      <span v-else class="seat-score" :class="`seat-score-${playerAt(offset)?.team || 'M'}`">
         {{ playerAt(offset)?.team }} · {{ scores[playerAt(offset)?.team || 'M'] ?? 0 }} <span>Augen</span>
       </span>
-      <span v-if="offset !== 0" class="seat-card-count" :aria-label="`${playerAt(offset)?.cardsRemaining ?? 0} Karten`">
+      <span v-if="offset !== 0 && phase !== 'bidding'" class="seat-card-count" :aria-label="`${playerAt(offset)?.cardsRemaining ?? 0} Karten`">
         <span class="mini-card-back" aria-hidden="true"></span>
         {{ playerAt(offset)?.cardsRemaining ?? 0 }}
       </span>
     </article>
 
     <div class="table-center">
+      <slot name="center">
       <div v-if="board.length === 0" class="table-stamp" aria-hidden="true">
         <span class="table-stamp-diamond">◆</span>
         <span>MUCKEN</span>
@@ -63,6 +76,7 @@
           <PlayingCard :card="played.card" />
         </div>
       </TransitionGroup>
+      </slot>
     </div>
   </section>
 </template>
@@ -70,9 +84,11 @@
 <script setup lang="ts">
 import type { BoardCardDto, GamePlayerInfo, TrickWon } from '~/composables/useGameSocket'
 import { cardLabel } from '~/utils/cards'
+import { bidLabel } from '~/utils/contracts'
+import type { PublicBid } from '~/utils/bidding'
 import type { DeepReadonly } from 'vue'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   board: readonly BoardCardDto[]
   players: readonly GamePlayerInfo[]
   scores: Readonly<Record<string, number>>
@@ -81,7 +97,11 @@ const props = defineProps<{
   lastTrick: DeepReadonly<TrickWon> | null
   dealerIndex: number | null
   forehandIndex: number | null
-}>()
+  phase?: 'bidding' | 'playing'
+  history?: readonly PublicBid[]
+  auctionRound?: number
+  nextBidderIndex?: number | null
+}>(), { phase: 'playing', history: () => [], auctionRound: 1, nextBidderIndex: null })
 
 const positions = ['south', 'west', 'north', 'east'] as const
 function position(offset: number) { return positions[offset] || 'south' }
@@ -89,6 +109,7 @@ function relativeIndex(index: number) { return (index - props.myPlayerIndex + 4)
 function playerAt(offset: number) {
   return props.players.find(p => p.index === (props.myPlayerIndex + offset) % 4)
 }
+function seatBids(offset: number) { return props.history.filter(call => call.playerIndex === playerAt(offset)?.index) }
 function initials(name: string) {
   return name.trim().split(/\s+/).slice(0, 2).map(part => [...part][0] || '').join('').toUpperCase()
 }
@@ -96,7 +117,8 @@ function seatLabel(offset: number) {
   const player = playerAt(offset)
   if (!player) return 'Freier Platz'
   const roundRole = player.index === props.dealerIndex ? ', Geber' : player.index === props.forehandIndex ? ', Vorhand' : ''
-  return `${player.name}, ${offset === 0 ? 'du' : offset === 2 ? 'dein Partner' : 'Gegner'}, Team ${player.team}, ${props.scores[player.team] ?? 0} Augen${roundRole}${player.index === props.activePlayerIndex && props.board.length !== 4 ? ', am Zug' : ''}`
+  const bids = props.phase === 'bidding' ? seatBids(offset).map(call => `Runde ${call.round ?? 1}: ${bidLabel(call.declaredType)}`).join(', ') : `${props.scores[player.team] ?? 0} Augen`
+  return `${player.name}, ${offset === 0 ? 'du' : offset === 2 ? 'dein Partner' : 'Gegner'}, Team ${player.team}, ${bids}${roundRole}${player.index === props.activePlayerIndex && props.board.length !== 4 ? ', am Zug' : ''}${props.phase === 'bidding' && player.index === props.nextBidderIndex ? ', als Nächstes' : ''}`
 }
 
 // Vue keeps removed cards just long enough for the collection transition. No

@@ -175,7 +175,12 @@ class NeuralNetwork(
                 probs[i] * reward
             }
         }
+        return backwardLogits(cached, dz3)
+    }
 
+    /** Backpropagate an explicit loss derivative at the output (e.g. value loss or PPO). */
+    fun backwardLogits(cached: ForwardResult, dz3: DoubleArray): Gradients {
+        require(dz3.size == outputSize)
         // Gradients for layer 3 (output layer)
         val dWeights3 = Matrix.outerProduct(dz3, cached.a2)
         val dBiases3 = dz3.copyOf()

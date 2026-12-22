@@ -81,6 +81,7 @@ export interface Snapshot {
   auctionRound: number
   contract: ContractDto | null
   legalCounters: string[]
+  matchScores: Record<string, number>
 }
 type ServerMessage = Snapshot
   | { type: 'room_created' | 'room_joined' | 'room_rejoined'; roomCode: string; playerIndex: number; reconnectToken: string }
@@ -110,6 +111,7 @@ const biddingHistory = ref<Array<{ playerIndex: number; declaredType: string; ro
 const auctionRound = ref(1)
 const contract = ref<ContractDto | null>(null)
 const legalCounters = ref<string[]>([])
+const matchScores = ref<Record<string, number>>({ M: 0, D: 0 })
 const seatAI = ref<Record<number, boolean>>({ 0: true, 1: true, 2: true, 3: true })
 const hintsAllowed = ref(true)
 const hintCard = ref<CardDto | null>(null)
@@ -175,6 +177,7 @@ function terminal(message: string) {
   dealerIndex.value = forehandIndex.value = activeBidderIndex.value = null
   contract.value = null
   legalCounters.value = []
+  matchScores.value = { M: 0, D: 0 }
   error.value = message
 }
 
@@ -215,6 +218,7 @@ function handleMessage(msg: ServerMessage) {
       auctionRound.value = msg.auctionRound ?? 1
       contract.value = msg.contract ?? null
       legalCounters.value = msg.legalCounters ?? []
+      matchScores.value = msg.matchScores ?? msg.gameState?.matchScores ?? msg.gameOver?.matchScores ?? { M: 0, D: 0 }
       isReconnecting.value = false
       error.value = null
       if (previousTurn !== JSON.stringify([phase.value, gameState.value?.board, gameState.value?.hand, validCards.value])) {
@@ -377,6 +381,7 @@ function disconnect() {
   biddingHistory.value = []
   biddingValidBids.value = []
   auctionRound.value = 1
+  matchScores.value = { M: 0, D: 0 }
   contract.value = null
   legalCounters.value = []
   lastTrickWon.value = null
@@ -407,6 +412,7 @@ export function useGameSocket() {
     dealerIndex: readonly(dealerIndex), forehandIndex: readonly(forehandIndex),
     activeBidderIndex: readonly(activeBidderIndex),
     auctionRound: readonly(auctionRound), contract: readonly(contract), legalCounters: readonly(legalCounters),
+    matchScores: readonly(matchScores),
     savedRoom: () => storedSession()?.roomCode ?? null,
     createRoom: (playerName: string) => begin(playerName, { type: 'create_room', playerName }),
     joinRoom: (code: string, playerName: string) => begin(playerName, { type: 'join_room', roomCode: code.toUpperCase(), playerName }),

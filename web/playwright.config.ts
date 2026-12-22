@@ -25,7 +25,8 @@ export default defineConfig({
       env: {
         PORT: backendPort,
         MODEL_PATH_MUCK: '/nonexistent/test-model.bin',
-        MODEL_PATH_WENZ: '/nonexistent/test-model.bin'
+        MODEL_PATH_WENZ: '/nonexistent/test-model.bin',
+        MODEL_PATH_BIDDING: '/nonexistent/test-model.bin'
       }
     },
     {

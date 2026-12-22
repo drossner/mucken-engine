@@ -2,6 +2,8 @@ package io.github.rossner.mucken.engine.server
 
 import io.github.rossner.mucken.engine.agent.rl.*
 import io.github.rossner.mucken.engine.agent.BiddingAgent
+import io.github.rossner.mucken.engine.agent.rl.bidding.BiddingObservation
+import io.github.rossner.mucken.engine.agent.rl.bidding.RLBiddingAgent
 import io.github.rossner.mucken.engine.functions.announceCounter
 import io.github.rossner.mucken.engine.functions.legalCounter
 import io.github.rossner.mucken.engine.functions.settleContract
@@ -42,7 +44,8 @@ class GameRoom(
     val code: String,
     private val networks: Map<GameType, NeuralNetwork?>,
     parentScope: CoroutineScope,
-    private val timing: RoomTiming = RoomTiming()
+    private val timing: RoomTiming = RoomTiming(),
+    private val trainedBidder: RLBiddingAgent? = null
 ) {
     private val job = SupervisorJob(parentScope.coroutineContext[Job])
     private val scope = CoroutineScope(parentScope.coroutineContext + job)
@@ -213,6 +216,7 @@ class GameRoom(
         else -> null
     }
     private fun scoreMap() = game?.calculateScore()?.mapKeys { it.key.name } ?: mapOf("M" to 0, "D" to 0)
+    private fun matchScore() = MatchScore(matchScores.getValue("M"), matchScores.getValue("D"))
     private fun delayFor(base: Long) = (base * when (pace) { "fast" -> .2; "relaxed" -> 1.8; else -> 1.0 }).toLong()
 
     private suspend fun start() {
@@ -279,20 +283,27 @@ class GameRoom(
         when (state) {
             RoomState.BIDDING -> {
                 val hand = game!!.player.first { it.playerIndex == index }.cards.toList()
-                val decision = if (smartAI[index.value] == true && index !in seats) biddingAgent.decide(hand, index, bidding!!) else null
+                val decision = if (smartAI[index.value] == true && index !in seats) {
+                    trainedBidder?.decide(BiddingObservation.auction(hand, index, bidding!!, matchScore()))?.decision()
+                        ?: biddingAgent.decide(hand, index, bidding!!)
+                } else null
                 if (decision?.counter != null) acceptCounter(index, decision.counter)
                 else acceptBid(index, decision?.bid)
             }
             RoomState.PLAYING -> {
                 val g = game!!
                 val player = g.player.first { it.playerIndex == index }
-                if (smartAI[index.value] == true && !connected(index)) {
-                    val counter = g.contract?.let { biddingAgent.counter(player.cards.toList(), index, it) }
-                    if (counter != null && counter == counterFor(index)) acceptCounter(index, counter)
+                if (smartAI[index.value] == true && !connected(index) && counterFor(index) != null) {
+                    val counter = if (trainedBidder != null) {
+                        trainedBidder.decide(BiddingObservation.counter(g, index, bidding!!, matchScore())).counter
+                    } else g.contract?.let { biddingAgent.counter(player.cards.toList(), index, it) }
+                    if (counter != null) acceptCounter(index, counter)
                 }
                 val valid = player.cards.filter { isValidMove(g, it, player) }
                 val card = if (smartAI[index.value] == true && network() != null) {
-                    RLAgent(player, g, network()!!).doMove().cards.first()
+                    // Same frozen, greedy card policy used to train/evaluate the bidder.
+                    val logits = network()!!.forwardWithCache(FeatureEncoder.encode(Observation.fromGame(g, player))).z3
+                    valid.maxBy { logits[FeatureEncoder.cardToIndex(it)] }
                 } else valid.random()
                 play(index, card)
             }
@@ -428,7 +439,8 @@ class GameRoom(
             activeBidderIndex = if (state == RoomState.BIDDING) activeIndex()?.value else null,
             auctionRound = bidding?.round ?: 1,
             contract = currentContract()?.toDto(),
-            legalCounters = listOfNotNull(counterFor(index)?.name)
+            legalCounters = listOfNotNull(counterFor(index)?.name),
+            matchScores = matchScores.toMap()
         )
     }
 
@@ -492,7 +504,8 @@ private fun trickExplanation(board: List<BoardCardDto>, winner: PlayerIndex, typ
 class RoomManager(
     private val scope: CoroutineScope,
     private val timing: RoomTiming = RoomTiming(),
-    private val maxRooms: Int = 1000
+    private val maxRooms: Int = 1000,
+    private val biddingAgent: RLBiddingAgent? = null
 ) {
     private val rooms = ConcurrentHashMap<String, GameRoom>()
     private val chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -502,7 +515,7 @@ class RoomManager(
         if (rooms.size >= maxRooms) return null
         while (true) {
             val code = (1..4).map { chars.random() }.joinToString("")
-            val room = GameRoom(code, networks, scope, timing)
+            val room = GameRoom(code, networks, scope, timing, biddingAgent)
             if (rooms.putIfAbsent(code, room) == null) return room
             room.close()
         }

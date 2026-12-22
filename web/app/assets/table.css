@@ -190,64 +190,65 @@ body {
 .hand-dock .hand .playing-card:hover, .hand-dock .hand .playing-card:focus-visible, .hand-dock .hand .playing-card.hinted { transform: translateY(-9px) rotate(0deg); z-index: 20; }
 .hand-dock .hand .playing-card[aria-disabled="true"] { box-shadow: 0 3px 8px #0003; }
 
-/* Your hand stays visible above the non-modal bidding sheet. */
-.bidding-layout { max-width: 780px; margin: 0 auto; padding-top: 1.5rem; text-align: center; }
-.bidding-heading h2 { font: 700 2.2rem Georgia, serif; color: #f0dbaf; margin: .5rem 0; }
-.bidding-heading p { color: #b5c8b5; font-size: .85rem; line-height: 1.5; }
-.bidding-hand-label { display: flex; justify-content: space-between; max-width: 540px; margin: 2rem auto 0; padding: 0 1rem; font-size: .58rem; font-weight: 700; letter-spacing: .16em; color: #d2d7c3; }
-.bidding-hand-label > span { color: #9db19b; font-weight: 500; letter-spacing: .04em; }
-.bidding-hand { --card-w: 98px; --card-h: 142px; --hand-overlap: -18px; padding: 1rem 0; }
-.bidding-history { display: flex; justify-content: center; flex-wrap: wrap; gap: .5rem; padding: .3rem 0 1.2rem; list-style: none; min-height: 50px; }
-.bidding-history li { display: flex; gap: .6rem; align-items: center; border: 1px solid #adc4a926; background: #102f2877; border-radius: 20px; padding: .35rem .7rem; font-size: .7rem; }
-.bidding-history li > span { color: #bfd0ba; }
-.bidding-history li > strong { color: #e5dfc7; }
-.bidding-history .bid-history-empty { border: 0; background: none; color: #a2b79e; font-style: italic; }
-.bid-sheet { position: sticky; bottom: .7rem; padding: 1.2rem 1.5rem 1rem; background: #f5eddb; color: #354535; border: 1px solid #fff3d4; border-radius: 22px 22px 13px 13px; box-shadow: 0 -7px 40px #0002, 0 10px 24px #0003; }
-.sheet-handle { display: block; width: 36px; height: 3px; border-radius: 4px; background: #b6aa90; margin: -.45rem auto .9rem; }
-.bid-sheet-heading { display: flex; justify-content: space-between; align-items: center; text-align: left; gap: 1rem; }
-.bid-sheet .section-eyebrow { color: #7e7055; font-size: .57rem; }
-.bid-sheet h3 { font: 700 1.4rem Georgia, serif; margin: .3rem 0 .9rem; }
-.bid-options { display: grid; grid-template-columns: 1fr 1fr; gap: .85rem; }
-.bid-option { display: grid; grid-template-columns: auto 1fr; align-content: start; align-items: center; column-gap: .6rem; row-gap: .4rem; border: 1px solid #b1b8a6; border-radius: 12px; background: #fffaf0; color: #304335; padding: .9rem 1.1rem; text-align: left; cursor: pointer; transition: background .15s, border-color .15s, box-shadow .15s; }
-.bid-option > strong { font: 700 1.35rem Georgia, serif; }
-.bid-option-symbol { font-size: 1.3rem; color: #657f64; }
-.bid-option-symbol > span { font-size: .7rem; color: #9d7533; }
-.bid-option-description { grid-column: 1 / -1; color: #5e6958; font-size: .73rem; line-height: 1.6; }
-.bid-option-wenz { border-color: #b28a46; background: #eddfbd; }
-.bid-option-wenz .bid-option-symbol { font: 700 1.3rem Georgia, serif; color: #7b592d; }
-.bid-option:disabled { opacity: .63; cursor: default; }
-.bid-sheet-active .bid-option:not(:disabled):hover { background: #fffdf6; border-color: #92733d; box-shadow: 0 0 0 2px #b28a462e; }
-.bid-team-note { color: #6a735f; font-size: .65rem; margin-top: .8rem; line-height: 1.5; }
-.bid-option .bid-value { font-size: .65rem; color: #7a613a; text-align: right; }
-.bid-option { grid-template-columns: 1fr auto; }
-.bid-option > strong { overflow-wrap: anywhere; }
-.bid-pass-button { margin-top: .85rem; width: 100%; background: #e4e6d9; color: #304335; justify-content: space-between; border: 1px solid #aeb8a4; }
-.advanced-bids { margin-top: .8rem; text-align: left; }
-.advanced-bids summary { min-height: 34px; font-size: .75rem; color: #45543e; }
-.advanced-bids .bid-option > strong { font-size: .95rem; }
-.bidding-history { max-height: 115px; overflow-y: auto; }
-.bidding-history small { color: #92aa8e; }
-.contract-info { text-align: left; margin: .8rem 0; padding: 1rem 1.15rem; border: 1px solid #c5aa6b66; border-radius: 12px; background: #173a2d; color: #e4e5cf; }
+/* Bidding belongs to the table: declarations stay beside the player who made them. */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.auction-center { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .7rem; padding: 0 .5rem; text-align: center; }
+.auction-center h2 { color: #dfc798; font: 600 .7rem system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; }
+.auction-center > strong { font: 700 1.55rem/1.25 Georgia, serif; color: #fff0cc; overflow-wrap: anywhere; }
+.auction-next { font-size: .78rem; color: #d4dfcb; line-height: 1.5; }
+.auction-next b { color: #f4e3bf; }
+.auction-next span { display: block; font-size: .6rem; color: #b9d1b3; }
+.auction-direction { color: #bbcca9; font-size: .62rem; }
+.seat-next .seat-avatar { border-style: dashed; border-color: #c9d6b1; }
+.seat-turn-label, .seat-next-label, .seat-turn-placeholder { font-size: .6rem; font-weight: 700; min-height: 16px; }
+.seat-turn-label { color: #ffe0a4; }
+.seat-next-label { color: #d4dfbf; }
+.seat-turn-placeholder { color: transparent; }
+.seat-bids { list-style: none; display: flex; flex-direction: column; align-items: center; gap: 3px; max-height: 72px; overflow-y: auto; max-width: 100%; padding: 0 2px; }
+.seat-bids li { border: 1px solid #d8be8666; background: #15362bf2; color: #ffe3a7; border-radius: 6px; padding: .2rem .4rem; font-size: .7rem; line-height: 1.3; overflow-wrap: anywhere; }
+.seat-bids small { font-size: .5rem; color: #bfccad; }
+.seat-bids .seat-bid-pass { color: #d1d8c3; border-color: #aec19d44; }
+.seat-bids .seat-bid-old { opacity: .7; }
+.seat-bid-open { color: #b3c5a5; font-size: .6rem; }
+.bid-controls { max-width: 660px; margin: .3rem auto .8rem; }
+.bid-primary-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; }
+.bid-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+.bid-option { display: flex; justify-content: space-between; align-items: center; gap: .35rem; min-width: 0; min-height: 48px; border: 1px solid #bba06c; border-radius: 9px; background: #f5ebd4; color: #243f30; padding: .6rem .9rem; cursor: pointer; }
+.bid-option > strong { font: 700 1.1rem Georgia, serif; overflow-wrap: anywhere; }
+.bid-option .bid-value { font-size: .65rem; color: #755b30; white-space: nowrap; }
+.bid-option:disabled { opacity: .45; cursor: default; }
+.bid-option:not(:disabled):hover { background: #fff7e4; border-color: #f4d28c; }
+.bid-pass-button { width: 100%; min-height: 48px; border: 1px solid #a0b99b80; border-radius: 9px; background: #254634; color: #eee8d2; }
+.advanced-bids { margin-top: .35rem; text-align: center; }
+.advanced-bids summary { color: #bfceb6; font-size: .7rem; padding: .65rem .25rem; cursor: pointer; }
+.advanced-bids .bid-option > strong { font-size: .9rem; }
+/* Contract information is a slim strip; rules are opt-in, not another help box. */
+.contract-info { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: .2rem .4rem; padding: .4rem .1rem; border-bottom: 1px solid #c5aa6b33; color: #e4e5cf; }
+.contract-heading { flex: 1; min-width: 0; }
 .contract-heading { display: flex; justify-content: space-between; gap: .75rem; align-items: center; }
-.contract-heading h3 { font: 700 1.3rem Georgia, serif; margin-top: .3rem; }
-.contract-heading .section-eyebrow { overflow-wrap: anywhere; }
+.contract-heading h3 { font: 700 .95rem Georgia, serif; margin-top: .1rem; }
+.contract-heading .section-eyebrow { display: block; font-size: .5rem; letter-spacing: .04em; overflow-wrap: anywhere; }
 .contract-stake { color: #efcf8e; font-weight: 700; white-space: nowrap; font-size: .9rem; }
 .contract-stake small { display: block; font-size: .58rem; font-weight: 400; text-align: right; }
 .contract-target { margin-top: .6rem; font-size: .78rem; line-height: 1.6; }
 .counter-history { display: flex; gap: .45rem; flex-wrap: wrap; margin-top: .6rem; font-size: .72rem; color: #f0c77b; }
 .counter-history > span { border: 1px solid #bca06455; padding: .2rem .4rem; border-radius: 4px; }
-.counter-actions { margin-top: .7rem; }
+.counter-actions { margin: 0; }
+.counter-actions .btn { min-height: 36px; padding: .35rem .6rem; font-size: .7rem; }
+.contract-details { font-size: .65rem; color: #bfceb6; }
+.contract-details[open] { flex-basis: 100%; }
+.contract-details summary { padding: .4rem 0; cursor: pointer; }
 .counter-actions p, .contract-footnote { margin-top: .4rem; font-size: .63rem; color: #b6c8ad; line-height: 1.5; }
 .score-breakdown { background: #102f2866; border: 1px solid #baa06b55; border-radius: 10px; padding: .85rem; margin: -.5rem 0 1.5rem; font-size: .75rem; line-height: 1.7; color: #d7ddc6; }
 .score-breakdown > strong { color: #f0cf91; }
-@media (max-width: 600px) {
-  .contract-info { padding: .8rem; }
-  .contract-heading h3 { font-size: 1.1rem; }
-  .contract-target { font-size: .7rem; }
-  .bid-option > strong { font-size: 1.05rem; }
-  .bid-option .bid-value { font-size: .56rem; }
-  .bid-sheet { max-height: min(60dvh, 550px); overflow-y: auto; position: relative; }
-}
+.room-page-at-table .turn-guide { min-height: 38px; padding: .4rem .6rem; border: 0; border-radius: 0; background: none; }
+.room-page-at-table .guide-copy h2 { font-size: .85rem; }
+.room-page-at-table .guide-copy > span { font-size: .7rem; color: #d7d0ac; }
+.room-page-at-table .hand-dock { padding-top: .3rem; }
+.room-page-at-table .rules-guide, .play-help { border: 0; background: none; margin: .3rem auto; padding: .4rem .6rem; color: #aebeaa; font-size: .7rem; max-width: 900px; }
+.play-help summary { cursor: pointer; }
+.auction-log { list-style: none; display: flex; flex-wrap: wrap; gap: .4rem 1rem; padding: .5rem; line-height: 1.8; }
+.play-help p, .action-feedback { font-size: .75rem; line-height: 1.6; padding: .5rem; color: #e2d9bf; }
 
 /* Round result: celebrate the winner, explain the points, then continue. */
 .match-summary { max-width: 720px; margin: 2rem auto; text-align: center; padding: 2rem; background: linear-gradient(145deg, #264735a8, #102f28); border: 1px solid #b4a57a4d; border-radius: 22px; box-shadow: 0 18px 50px #0002; }
@@ -358,6 +359,28 @@ body {
   .scorecard-team { min-height: 2.8em; }
   .scorecard-members { min-height: 3em; }
   .room-page .rules-guide { padding: 1rem; font-size: .8rem; }
+  .room-page-at-table .game-table { grid-template-rows: 92px 152px 80px; margin: .2rem 0; }
+  .auction-center { gap: .4rem; }
+  .auction-center > strong { font-size: 1.1rem; }
+  .auction-next { font-size: .65rem; }
+  .auction-center h2, .auction-direction { font-size: .5rem; letter-spacing: .04em; }
+  .table-bidding .seat-avatar { width: 27px; height: 27px; font-size: .6rem; }
+  .table-bidding .table-seat { gap: 2px; }
+  .seat-bids li { font-size: .6rem; padding: .18rem .3rem; }
+  .seat-turn-label, .seat-next-label, .seat-bid-open { font-size: .52rem; }
+  .contract-info { gap: .4rem; margin: .15rem 0; }
+  .contract-stake { font-size: .75rem; }
+  .contract-heading h3 { font-size: .85rem; }
+  .contract-details { font-size: .58rem; }
+  .bid-option { padding: .55rem; min-height: 44px; }
+  .bid-option > strong { font-size: 1rem; }
+  .bid-option .bid-value { font-size: .55rem; }
+  .bid-pass-button { min-height: 44px; }
+  .room-page-at-table .hand-dock .hand { padding: .6rem 0; }
+  .room-page-at-table .turn-guide { padding: .3rem; flex-wrap: nowrap; }
+  .room-page-at-table .guide-copy { flex-basis: auto; }
+  .room-page-at-table .turn-guide .turn-clock { margin: 0; }
+  .room-page-at-table .rules-guide { padding: .4rem .6rem; font-size: .7rem; }
 }
 
 @media (max-width: 360px) {

@@ -26,16 +26,17 @@ test('packaged Ktor app serves JavaScript and CSS and boots after a deep-link re
   await page.reload()
   await expect(page.getByRole('button', { name: 'Spiel starten', exact: true })).toBeEnabled()
   await page.getByRole('button', { name: 'Spiel starten', exact: true }).click()
-  for (let turn = 0; turn < 8 && !await page.locator('.game-table').count(); turn++) {
+  // The table is already visible during bidding; wait for card-play controls.
+  for (let turn = 0; turn < 8 && !await page.locator('.turn-guide').count(); turn++) {
     await expect.poll(async () => {
-      if (await page.locator('.game-table').count()) return true
+      if (await page.locator('.turn-guide').count()) return true
       for (const name of ['Wenz!', 'Weiter']) {
         const bid = page.getByRole('button', { name, exact: true })
         if (await bid.count() > 0 && await bid.isEnabled()) return true
       }
       return false
     }).toBe(true)
-    if (!await page.locator('.game-table').count()) {
+    if (!await page.locator('.turn-guide').count()) {
       const wenz = page.getByRole('button', { name: 'Wenz!', exact: true })
       if (await wenz.isEnabled()) await wenz.click()
       else await page.getByRole('button', { name: 'Weiter', exact: true }).click()

@@ -26,4 +26,5 @@ EXPOSE 8080
 ENV PORT=8080
 ENV MODEL_PATH_MUCK=models/rl_muck_model.bin
 ENV MODEL_PATH_WENZ=models/rl_wenz_model.bin
+ENV MODEL_PATH_BIDDING=models/bidding_v2.bin
 CMD ["java", "-jar", "app.jar"]

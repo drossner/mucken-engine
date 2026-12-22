@@ -42,7 +42,7 @@ export async function mockRoom(page: Page) {
     gameState: null, biddingHand: [], biddingHistory: [], validBids: [], validCards: [],
     gameOver: null, lastTrick: null, turnDeadline: null, aiAvailable: true,
     dealerIndex: null, forehandIndex: null, activeBidderIndex: null,
-    contract: null, auctionRound: 1, legalCounters: []
+    contract: null, auctionRound: 1, legalCounters: [], matchScores: { M: 4, D: 6 }
   }
   function push(update: Partial<Snapshot>) {
     state = { ...state, ...update }

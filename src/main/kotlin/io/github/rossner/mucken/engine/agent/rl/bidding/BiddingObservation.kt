@@ -5,7 +5,7 @@ import io.github.rossner.mucken.engine.agent.rl.FeatureEncoder
 import io.github.rossner.mucken.engine.functions.legalCounter
 import io.github.rossner.mucken.engine.model.*
 
-/** Stable action order for bidding checkpoint schema v1. PASS also means declining a counter. */
+/** Stable action order. PASS also means declining a counter. */
 enum class BiddingAction(val bid: Bid? = null, val counter: Counter? = null) {
     PASS,
     MUCK(Bid.MUCK),
@@ -39,19 +39,19 @@ data class BiddingObservation(
     val history: List<BidAnnouncement>,
     val round: Int,
     val duringPlay: Boolean,
-    val playedCards: Map<PlayerIndex, List<Card>>,
     val board: List<Card>,
-    val scores: Map<TeamIndex, Int>,
+    val matchScore: MatchScore,
     val legalActions: List<BiddingAction>
 ) {
     init {
         require(hand.size <= 6 && hand.distinct().size == hand.size)
         require(legalActions.isNotEmpty() && BiddingAction.PASS in legalActions)
         require(legalActions.distinct().size == legalActions.size)
+        require(matchScore.winner == null) { "Do not bid after the match is won" }
     }
 
     companion object {
-        fun auction(hand: List<Card>, player: PlayerIndex, bidding: Bidding): BiddingObservation {
+        fun auction(hand: List<Card>, player: PlayerIndex, bidding: Bidding, matchScore: MatchScore): BiddingObservation {
             require(!bidding.completed && bidding.activePlayer == player)
             require(hand.size == 6)
             val actions = listOf(BiddingAction.PASS) +
@@ -60,26 +60,28 @@ data class BiddingObservation(
                     BiddingAction.entries.first { it.counter == counter }
                 })
             return BiddingObservation(hand.toList(), player, bidding.forehand, bidding.contract,
-                bidding.history, bidding.round, false, emptyMap(), emptyList(), emptyMap(), actions)
+                bidding.history, bidding.round, false, emptyList(), matchScore, actions)
         }
 
         /** Extract only this player's hand and public state; other hands are never read. */
-        fun counter(game: Game, player: PlayerIndex, bidding: Bidding): BiddingObservation {
+        fun counter(game: Game, player: PlayerIndex, bidding: Bidding, matchScore: MatchScore): BiddingObservation {
             require(game.state == State.RUNNING && bidding.completed)
             val hand = game.player.first { it.playerIndex == player }.cards.toList()
             val actions = listOf(BiddingAction.PASS) + listOfNotNull(legalCounter(game, player)?.let { counter ->
                 BiddingAction.entries.first { it.counter == counter }
             })
             return BiddingObservation(hand, player, bidding.forehand, game.contract, bidding.history,
-                bidding.round, true, game.playHistory.mapValues { it.value.toList() },
-                game.board.cards.map { it.first }, game.calculateScore(), actions)
+                bidding.round, true, game.board.cards.map { it.first }, matchScore, actions)
         }
     }
 }
 
-/** Bidding schema v1: 236 features, independent of the existing 243 card-play features. */
+/**
+ * Bidding schema v2: 79 auction/match features + 24 first-trick card indicators.
+ * No card-score inputs, duplicate play history, or legal-mask inputs.
+ */
 object BiddingFeatureEncoder {
-    const val FEATURE_SIZE = 236
+    const val FEATURE_SIZE = 103
 
     fun encode(observation: BiddingObservation): DoubleArray {
         val features = DoubleArray(FEATURE_SIZE)
@@ -97,31 +99,21 @@ object BiddingFeatureEncoder {
         offset += 4
         features[offset + seat(observation.forehand)] = 1.0
         offset += 4
-        // Latest declaration (including PASS) by each seat, plus all bids ever made.
+        // Latest declaration (including PASS) by each seat; uncalled seats stay zero.
         observation.history.groupBy { it.playerIndex }.forEach { (player, calls) ->
             features[offset + seat(player) * 7 + (calls.last().bid?.ordinal?.plus(1) ?: 0)] = 1.0
         }
         offset += 28
-        observation.history.forEach { call ->
-            call.bid?.let { features[offset + seat(call.playerIndex) * 6 + it.ordinal] = 1.0 }
-        }
-        offset += 24
-        observation.history.filter { it.bid == null }.forEach { features[offset + seat(it.playerIndex)] = 1.0 }
-        offset += 4
         observation.contract?.counters?.forEach {
             features[offset + it.counter.ordinal * 4 + seat(it.playerIndex)] = 1.0
         }
         offset += 8
-        observation.playedCards.forEach { (player, played) -> cards(played, offset + seat(player) * 24) }
-        offset += 96
         cards(observation.board, offset)
         offset += 24
-        features[offset++] = (observation.scores[observation.player.teamIndex] ?: 0) / 120.0
-        features[offset++] = (observation.scores[observation.player.teamIndex.opponent()] ?: 0) / 120.0
         features[offset++] = if (observation.duringPlay) 1.0 else 0.0
         features[offset++] = observation.round / 8.0
-        observation.legalActions.forEach { features[offset + it.ordinal] = 1.0 }
-        offset += BiddingAction.entries.size
+        features[offset++] = observation.matchScore.points(observation.player.teamIndex) / MatchScore.TARGET.toDouble()
+        features[offset++] = observation.matchScore.points(observation.player.teamIndex.opponent()) / MatchScore.TARGET.toDouble()
         check(offset == FEATURE_SIZE)
         return features
     }

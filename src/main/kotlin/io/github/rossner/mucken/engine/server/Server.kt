@@ -1,6 +1,7 @@
 package io.github.rossner.mucken.engine.server
 
 import io.github.rossner.mucken.engine.agent.rl.NeuralNetwork
+import io.github.rossner.mucken.engine.agent.rl.bidding.RLBiddingAgent
 import io.github.rossner.mucken.engine.model.GameType
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.*
@@ -29,13 +30,23 @@ fun loadNetwork(envVar: String, default: String): NeuralNetwork? {
     }
 }
 
+fun loadBiddingAgent(path: String = System.getenv("MODEL_PATH_BIDDING") ?: "models/bidding_v2.bin"): RLBiddingAgent? =
+    if (File(path).isFile) {
+        println("Loading bidding model from $path (greedy, match-aware)")
+        RLBiddingAgent.load(path)
+    } else {
+        println("WARNING: No bidding model at $path — using the heuristic bidder")
+        null
+    }
+
 fun main() {
     val networks = mapOf(
         GameType.MUCK to loadNetwork("MODEL_PATH_MUCK", "models/rl_muck_model.bin"),
         GameType.WENZ to loadNetwork("MODEL_PATH_WENZ", "models/rl_wenz_model.bin")
     )
+    val biddingAgent = loadBiddingAgent()
     embeddedServer(Netty, port = System.getenv("PORT")?.toIntOrNull() ?: 8080) {
-        gameModule(networks)
+        gameModule(networks, biddingAgent = biddingAgent)
     }.start(wait = true)
 }
 
@@ -44,7 +55,8 @@ fun Application.gameModule(
     timing: RoomTiming = RoomTiming(),
     allowedOrigins: Set<String> = System.getenv("ALLOWED_ORIGINS").orEmpty().split(',')
         .map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
-    frontendPackage: String = "static"
+    frontendPackage: String = "static",
+    biddingAgent: RLBiddingAgent? = null
 ) {
     install(ContentNegotiation) { json(json) }
     install(WebSockets) {
@@ -53,7 +65,7 @@ fun Application.gameModule(
         maxFrameSize = 4096
         masking = false
     }
-    val rooms = RoomManager(this, timing)
+    val rooms = RoomManager(this, timing, biddingAgent = biddingAgent)
     val connections = ConnectionLimits()
     monitor.subscribe(ApplicationStopped) { rooms.close() }
     launch {

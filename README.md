@@ -47,7 +47,7 @@ fly deploy
 ### Backend (Kotlin + Ktor)
 
 - **Game engine**: Mucken trick-taking plus the agreed house-rule bidding, contract goals, and scoring
-- **Bidding AI**: Private-hand heuristic in the app; separate trainable 12.8k-parameter bidding policy
+- **Bidding AI**: Trained 4k-parameter, first-to-21 policy; private-hand heuristic fallback
 - **Neural network**: 243 → 128 → 64 → 24 architecture (~41k parameters), trained with REINFORCE + Adam optimizer
 - **Web server**: Ktor 3.6.3 with WebSocket-based game sessions
 - **Game rooms**: Create/join rooms with a 4-character code, empty seats are filled by AI
@@ -61,16 +61,28 @@ Key paths:
 ### Training agents
 
 The original card-play trainer and models are preserved. For a separate bidding
-policy trained using frozen card agents and actual contract match points:
+policy trained using frozen card agents and complete first-to-21 matches:
 
 ```bash
-./gradlew trainBidding --args='--games 20000 --output models/bidding_v1.bin'
-./gradlew trainBidding --args='--continue models/bidding_v1.bin --games 20000'
+./gradlew trainBidding --args='--matches 2000 --output models/bidding_v2.bin'
+./gradlew trainBidding --args='--continue models/bidding_v2.bin --matches 2000'
 ```
 
 See [BIDDING_TRAINING.md](BIDDING_TRAINING.md) for warm-up, evaluation, checkpoint
-behavior, and standalone use. Training does not automatically replace the app's
-heuristic bidder. The original trainer is available via `./gradlew trainCards`.
+behavior, and standalone use. The app loads `models/bidding_v2.bin` at startup,
+or the file set by `MODEL_PATH_BIDDING`. Restart the server after training to
+load updated weights. The original trainer is available via `./gradlew trainCards`.
+The bidder sees both match scores and learns from match wins, not surplus points
+per deal. v2 uses a compact new input format and needs fresh bidding training;
+existing v1 bidding files and all card-play checkpoints are preserved.
+The corrected trainer uses PPO, a value baseline, balanced imitation and
+exploration regularization to avoid the earlier PASS collapse. Existing v2
+policies remain compatible; the training-only critic is saved in a `.value.bin`
+sidecar.
+As with card-play training, numbered intermediate models go to
+`checkpoints/bidding/model_checkpoint_N.bin`; the final model goes to
+`models/bidding_v2.bin`. Override these separately with `--checkpoint-dir` and
+`--output`.
 
 ### Frontend (Nuxt 4 + Vue 3)
 
@@ -82,7 +94,8 @@ heuristic bidder. The original trainer is available via `./gradlew trainCards`.
 - Keyboard-accessible cards, rules and trump reference, move explanations, and last-trick review
 - Host-configurable pace, optional 15/30/60-second turn limits, and teaching hints
 - A four-seat felt table with your partner opposite, seat-local scores, and card/trick animations
-- An original inline-SVG illustrated deck, a non-modal bidding sheet, and contextual turn guidance
+- An original inline-SVG illustrated deck and a shared bidding/play table, with declarations at each seat and clear current/next bidder markers
+- Compact bidding controls, with explanations and rules collapsed by default
 - Round summaries with explicit point awards and progress toward 21 match points
 - Real Muck/Wenz declarations, Schneider/Schwarz overcalls, Pflichtmuck, and Kontra/Re with server-validated actions
 
@@ -101,6 +114,7 @@ Key paths:
 | `PORT`      | `8080`                       | HTTP server port           |
 | `MODEL_PATH_MUCK` | `models/rl_muck_model.bin` | Muck model file |
 | `MODEL_PATH_WENZ` | `models/rl_wenz_model.bin` | Wenz model file |
+| `MODEL_PATH_BIDDING` | `models/bidding_v2.bin` | Trained bidder; missing file uses the heuristic |
 | `ALLOWED_ORIGINS` | Same-origin only | Optional comma-separated browser origins for WebSocket connections |
 
 Missing models fall back to random legal AI moves; hints are explicitly unavailable.

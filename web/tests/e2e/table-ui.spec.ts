@@ -18,7 +18,12 @@ test('bidding keeps the illustrated hand visible and the table puts partners opp
   await enterRoom(page)
   await page.getByRole('button', { name: 'Spiel starten', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Spielansage', exact: true })).toBeVisible()
-  await expect(page.locator('.bidding-order')).toContainText('Geber: Max · Vorhand: Anna')
+  await expect(page.getByRole('region', { name: 'Spieltisch', exact: true })).toBeVisible()
+  await expect(page.locator('.seat-north .table-player-role')).toContainText('Dein Partner')
+  await expect(page.locator('.seat-south')).toHaveClass(/seat-active/)
+  await expect(page.locator('.seat-west')).toHaveClass(/seat-next/)
+  await expect(page.locator('.auction-next')).toContainText('Bert')
+  await expect(page.locator('.compact-match-score')).toContainText('Wir 4 : 6 Gegner')
   await expect(page.locator('.bidding-hand .playing-card')).toHaveCount(6)
   await expect(page.locator('.bidding-hand .card-portrait')).toHaveCount(3)
   await expect(page.getByRole('img', { name: 'Eichel Ober', exact: true })).toBeVisible()
@@ -52,6 +57,35 @@ test('bidding keeps the illustrated hand visible and the table puts partners opp
   await expect(page.locator('.table-played-card')).toHaveCount(0)
   await expect(page.locator('.turn-guide')).toContainText('Leni ist am Zug')
   await expect(page.locator('.seat-north')).toHaveClass(/seat-active/)
+})
+
+test('bids stay at their seats across renewed rounds and a refresh', async ({ page }, testInfo) => {
+  const room = await mockRoom(page)
+  await enterRoom(page)
+  await page.getByRole('button', { name: 'Spiel starten', exact: true }).click()
+  room.push({
+    auctionRound: 2, activeBidderIndex: 1, validBids: [],
+    contract: { bid: 'WENZ', label: 'Wenz', gameType: 'WENZ', declarerIndex: 2, declaringTeam: 'M', targetTeam: 'M', requirement: 'NORMAL', basePoints: 3, multiplier: 1, minimumPoints: 3, counters: [] },
+    biddingHistory: [
+      { playerIndex: 0, declaredType: 'PASS', round: 1 },
+      { playerIndex: 1, declaredType: 'MUCK', round: 1 },
+      { playerIndex: 2, declaredType: 'WENZ', round: 1 },
+      { playerIndex: 3, declaredType: 'PASS', round: 1 },
+      { playerIndex: 0, declaredType: 'PASS', round: 2 }
+    ]
+  })
+  await expect(page.locator('.seat-north .seat-bids')).toContainText('Wenz!')
+  await expect(page.locator('.seat-west .seat-bids')).toContainText('Muck')
+  await expect(page.locator('.seat-south .seat-bids li')).toHaveCount(2)
+  await expect(page.locator('.seat-west')).toHaveClass(/seat-active/)
+  await expect(page.locator('.seat-north')).toHaveClass(/seat-next/)
+  await expect(page.locator('.auction-next')).toContainText('Dein Partner')
+  await expect(page.getByRole('button', { name: 'Weiter', exact: true })).toBeDisabled()
+  await page.screenshot({ path: testInfo.outputPath('auction-overcalls.png'), fullPage: true })
+  await page.reload()
+  await expect(page.locator('.seat-north .seat-bids')).toContainText('Wenz!')
+  await expect(page.locator('.seat-west')).toHaveClass(/seat-active/)
+  await expectNoOverflow(page)
 })
 
 test('320px screens and reduced motion keep gameplay readable and functional', async ({ page }) => {

@@ -182,7 +182,8 @@ sealed class ServerMessage {
         val activeBidderIndex: Int? = null,
         val auctionRound: Int = 1,
         val contract: ContractDto? = null,
-        val legalCounters: List<String> = emptyList()
+        val legalCounters: List<String> = emptyList(),
+        val matchScores: Map<String, Int> = mapOf("M" to 0, "D" to 0)
     ) : ServerMessage()
 
     @Serializable

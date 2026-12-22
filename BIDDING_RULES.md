@@ -143,9 +143,13 @@ partner's hands. Seats set to random AI pass and do not give counters.
 
 The existing Muck/Wenz card-play networks are reused; Pflichtmuck uses the Muck
 network. The networks are **not retrained or claimed to understand announced
-goals**. A separate trainable bidding policy now uses contract settlement while
-keeping these card networks frozen; see [BIDDING_TRAINING.md](BIDDING_TRAINING.md).
-The app's heuristic remains the default until a trained bidder is evaluated.
+goals**. A separate trainable bidding policy plays complete first-to-21 matches,
+using contract settlement and both teams' match scores while keeping these card
+networks frozen; see [BIDDING_TRAINING.md](BIDDING_TRAINING.md).
+The app now loads `models/bidding_v2.bin` (or `MODEL_PATH_BIDDING`) for greedy,
+match-aware bidding and counters. The heuristic is the fallback when the file
+is missing. Inference uses only the player's own hand and public declarations,
+first-trick cards, and match scores; the training-only critic is not loaded.
 
 ## References consulted
 

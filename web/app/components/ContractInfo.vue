@@ -7,19 +7,21 @@
       </div>
       <span class="contract-stake">{{ contract.requirement === 'PFLICHT' ? '' : 'ab ' }}{{ contract.minimumPoints }} <small>Matchpunkte</small></span>
     </div>
-    <p class="contract-target">{{ contractTarget(contract) }}</p>
     <div v-if="contract.counters.length" class="counter-history">
       <span v-for="counter in contract.counters" :key="counter.counter">{{ counter.counter === 'RE' ? 'Re' : 'Kontra' }} · {{ playerNames[counter.playerIndex] || `KI ${counter.playerIndex + 1}` }}</span>
       <strong>×{{ contract.multiplier }}</strong>
     </div>
     <div v-if="legalCounters.length" class="counter-actions">
       <button v-for="counter in legalCounters" :key="counter" class="btn btn-secondary" :aria-label="counter === 'RE' ? 'Re' : 'Kontra'" :disabled="busy" @click="$emit('counter', counter)">
-        {{ counter === 'RE' ? 'Re' : 'Kontra' }} · Wert verdoppeln
+        {{ counter === 'RE' ? 'Re' : 'Kontra' }} ×2
       </button>
-      <p>Nur vor deiner ersten Karte. Kontra beendet alle weiteren Spielansagen.</p>
     </div>
-    <p v-else-if="contract.requirement === 'PFLICHT'" class="contract-footnote">Fester Wert: 1 Punkt, auch bei Schneider/Schwarz. Kein Kontra.</p>
-    <p v-else class="contract-footnote">Erreichte, nicht angesagte Schneider/Schwarz-Boni kommen vor der Verdopplung dazu.</p>
+    <details class="contract-details">
+      <summary>Ziel &amp; Wertung</summary>
+      <p class="contract-target">{{ contractTarget(contract) }}</p>
+      <p v-if="contract.requirement === 'PFLICHT'" class="contract-footnote">Fester Wert: 1 Punkt. Kein Kontra.</p>
+      <p v-else class="contract-footnote">Kontra/Re nur vor deiner ersten Karte. Erreichte Boni kommen vor der Verdopplung dazu.</p>
+    </details>
   </section>
 </template>
 
