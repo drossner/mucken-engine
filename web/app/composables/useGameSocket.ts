@@ -28,6 +28,29 @@ export interface GameOver {
   gamePoints: number
   matchScores: Record<string, number>
   matchWinner: string | null
+  contract?: ContractDto | null
+  scoring?: ScoringDto | null
+}
+export interface ContractDto {
+  bid: string
+  label: string
+  gameType: string
+  declarerIndex: number | null
+  declaringTeam: string | null
+  targetTeam: string | null
+  requirement: string
+  basePoints: number
+  multiplier: number
+  minimumPoints: number
+  counters: readonly { playerIndex: number; counter: string }[]
+}
+export interface ScoringDto {
+  basePoints: number
+  schneiderBonus: number
+  schwarzBonus: number
+  multiplier: number
+  declarationSucceeded: boolean | null
+  explanation: string
 }
 type Phase = 'landing' | 'lobby' | 'bidding' | 'playing' | 'finished'
 interface Session { roomCode: string; reconnectToken: string; playerName: string }
@@ -45,13 +68,19 @@ export interface Snapshot {
   }
   gameState: GameState | null
   biddingHand: CardDto[]
-  biddingHistory: Array<{ playerIndex: number; declaredType: string }>
+  biddingHistory: Array<{ playerIndex: number; declaredType: string; round?: number }>
   validBids: string[]
   validCards: CardDto[]
   gameOver: GameOver | null
   lastTrick: TrickWon | null
   turnDeadline: number | null
   aiAvailable: boolean
+  dealerIndex: number | null
+  forehandIndex: number | null
+  activeBidderIndex: number | null
+  auctionRound: number
+  contract: ContractDto | null
+  legalCounters: string[]
 }
 type ServerMessage = Snapshot
   | { type: 'room_created' | 'room_joined' | 'room_rejoined'; roomCode: string; playerIndex: number; reconnectToken: string }
@@ -77,7 +106,10 @@ const phase = ref<Phase>('landing')
 const biddingHand = ref<CardDto[]>([])
 const isBiddingTurn = ref(false)
 const biddingValidBids = ref<string[]>([])
-const biddingHistory = ref<Array<{ playerIndex: number; declaredType: string }>>([])
+const biddingHistory = ref<Array<{ playerIndex: number; declaredType: string; round?: number }>>([])
+const auctionRound = ref(1)
+const contract = ref<ContractDto | null>(null)
+const legalCounters = ref<string[]>([])
 const seatAI = ref<Record<number, boolean>>({ 0: true, 1: true, 2: true, 3: true })
 const hintsAllowed = ref(true)
 const hintCard = ref<CardDto | null>(null)
@@ -86,6 +118,9 @@ const turnSeconds = ref(0)
 const pace = ref('normal')
 const turnDeadline = ref<number | null>(null)
 const aiAvailable = ref(false)
+const dealerIndex = ref<number | null>(null)
+const forehandIndex = ref<number | null>(null)
+const activeBidderIndex = ref<number | null>(null)
 
 let ws: WebSocket | null = null
 let configuredSocketUrl = ''
@@ -137,6 +172,9 @@ function terminal(message: string) {
   phase.value = 'landing'
   gameState.value = gameOver.value = null
   validCards.value = []
+  dealerIndex.value = forehandIndex.value = activeBidderIndex.value = null
+  contract.value = null
+  legalCounters.value = []
   error.value = message
 }
 
@@ -171,6 +209,12 @@ function handleMessage(msg: ServerMessage) {
       isBiddingTurn.value = msg.phase === 'bidding' && msg.validBids.length > 0
       turnDeadline.value = msg.turnDeadline
       aiAvailable.value = msg.aiAvailable
+      dealerIndex.value = msg.dealerIndex ?? null
+      forehandIndex.value = msg.forehandIndex ?? null
+      activeBidderIndex.value = msg.activeBidderIndex ?? null
+      auctionRound.value = msg.auctionRound ?? 1
+      contract.value = msg.contract ?? null
+      legalCounters.value = msg.legalCounters ?? []
       isReconnecting.value = false
       error.value = null
       if (previousTurn !== JSON.stringify([phase.value, gameState.value?.board, gameState.value?.hand, validCards.value])) {
@@ -332,10 +376,14 @@ function disconnect() {
   biddingHand.value = []
   biddingHistory.value = []
   biddingValidBids.value = []
+  auctionRound.value = 1
+  contract.value = null
+  legalCounters.value = []
   lastTrickWon.value = null
   hintCard.value = null
   hintExplanation.value = ''
   turnDeadline.value = null
+  dealerIndex.value = forehandIndex.value = activeBidderIndex.value = null
   error.value = null
 }
 
@@ -356,6 +404,9 @@ export function useGameSocket() {
     hintCard: readonly(hintCard), hintExplanation: readonly(hintExplanation),
     turnSeconds: readonly(turnSeconds), pace: readonly(pace),
     turnDeadline: readonly(turnDeadline), aiAvailable: readonly(aiAvailable),
+    dealerIndex: readonly(dealerIndex), forehandIndex: readonly(forehandIndex),
+    activeBidderIndex: readonly(activeBidderIndex),
+    auctionRound: readonly(auctionRound), contract: readonly(contract), legalCounters: readonly(legalCounters),
     savedRoom: () => storedSession()?.roomCode ?? null,
     createRoom: (playerName: string) => begin(playerName, { type: 'create_room', playerName }),
     joinRoom: (code: string, playerName: string) => begin(playerName, { type: 'join_room', roomCode: code.toUpperCase(), playerName }),
@@ -363,6 +414,7 @@ export function useGameSocket() {
     playCard: (card: CardDto) => action({ type: 'play_card', color: card.color, value: card.value }),
     switchSeat: (targetIndex: number) => action({ type: 'switch_seat', targetIndex }),
     declareBid: (gameType: string) => action({ type: 'declare_bid', gameType }),
+    announceCounter: (counter: string) => action({ type: 'counter', counter }),
     setSeatAI: (seatIndex: number, smart: boolean) => action({ type: 'set_seat_ai', seatIndex, useSmartAI: smart }),
     setHintsAllowed: (allowed: boolean) => action({ type: 'set_hints_allowed', allowed }),
     setRoomSettings: (seconds: number, speed: string) => action({ type: 'set_room_settings', turnSeconds: seconds, pace: speed }),

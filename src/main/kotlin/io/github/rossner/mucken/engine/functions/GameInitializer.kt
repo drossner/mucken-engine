@@ -1,9 +1,17 @@
 package io.github.rossner.mucken.engine.functions
 
 import io.github.rossner.mucken.engine.model.*
+import kotlin.random.Random
 
 
-fun initGame(randStart: Boolean = false): Game {
+fun initGame(randStart: Boolean = false): Game =
+    initGame(startPlayer = if (randStart) PlayerIndex.entries.random() else PlayerIndex.A)
+
+/** Explicit first player for room games; shuffling is independent of seat order. */
+fun initGame(startPlayer: PlayerIndex): Game = initGame(startPlayer, Random)
+
+/** Seedable dealing for reproducible simulations; existing entry points are unchanged. */
+fun initGame(startPlayer: PlayerIndex, random: Random): Game {
     // create all cards first
 
     val deck = mutableListOf<Card>()
@@ -12,18 +20,12 @@ fun initGame(randStart: Boolean = false): Game {
             deck.add(Card(color, value))
         }
     }
-    deck.shuffle() //inline shuffle
+    deck.shuffle(random) //inline shuffle
 
     val players = mutableSetOf<Player>()
     val cardsPerPlayer = deck.size / PlayerIndex.entries.size
     PlayerIndex.entries.forEach { playerIndex ->
         players.add(Player(playerIndex, deck.slice(playerIndex.value * cardsPerPlayer  until playerIndex.value * cardsPerPlayer + cardsPerPlayer).toMutableList()))
-    }
-
-    val startPlayer = if(randStart) {
-        PlayerIndex.entries.shuffled().first()
-    } else {
-        PlayerIndex.A
     }
 
     return Game(

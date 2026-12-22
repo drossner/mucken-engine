@@ -18,6 +18,7 @@ test('bidding keeps the illustrated hand visible and the table puts partners opp
   await enterRoom(page)
   await page.getByRole('button', { name: 'Spiel starten', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Spielansage', exact: true })).toBeVisible()
+  await expect(page.locator('.bidding-order')).toContainText('Geber: Max · Vorhand: Anna')
   await expect(page.locator('.bidding-hand .playing-card')).toHaveCount(6)
   await expect(page.locator('.bidding-hand .card-portrait')).toHaveCount(3)
   await expect(page.getByRole('img', { name: 'Eichel Ober', exact: true })).toBeVisible()
@@ -31,6 +32,8 @@ test('bidding keeps the illustrated hand visible and the table puts partners opp
   await expect(page.locator('.seat-south .table-player-name')).toHaveText('Anna')
   await expect(page.locator('.seat-west .table-player-name')).toHaveText('Bert')
   await expect(page.locator('.seat-east .table-player-name')).toHaveText('Max')
+  await expect(page.locator('.seat-east .seat-round-role')).toHaveText('G')
+  await expect(page.locator('.seat-self .seat-round-role')).toHaveText('V')
   await expect(page.locator('.turn-guide')).toContainText('Schellen bedienen')
   await expect(page.locator('.seat-self')).toHaveClass(/seat-active/)
   await expect(page.locator('.hand button.playable')).toHaveCount(1)
@@ -66,6 +69,60 @@ test('320px screens and reduced motion keep gameplay readable and functional', a
   await page.locator('.hand button.playable').focus()
   await page.keyboard.press('Enter')
   await expect(page.locator('.turn-guide')).toContainText('34 Augen')
+})
+
+test('higher bids and Kontra show the announced requirement and doubled stake', async ({ page }) => {
+  const room = await mockRoom(page)
+  await enterRoom(page)
+  await page.getByRole('button', { name: 'Spiel starten', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Muck', exact: true })).toBeEnabled()
+  await page.getByText('Schneider oder Schwarz ansagen', { exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Schneider Muck', exact: true })).toBeEnabled()
+  room.push({
+    auctionRound: 2,
+    contract: { bid: 'SCHNEIDER_MUCK', label: 'Schneider Muck', gameType: 'MUCK', declarerIndex: 1, declaringTeam: 'D', targetTeam: 'D', requirement: 'SCHNEIDER', basePoints: 4, multiplier: 1, minimumPoints: 4, counters: [] },
+    validBids: ['PASS', 'SCHNEIDER_WENZ', 'SCHWARZ_MUCK', 'SCHWARZ_WENZ'],
+    legalCounters: ['KONTRA']
+  })
+  await expect(page.getByRole('button', { name: 'Muck', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Wenz!', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Schneider Wenz', exact: true })).toBeEnabled()
+  await expect(page.locator('.contract-target')).toContainText('Team D')
+  await page.getByRole('button', { name: 'Kontra', exact: true }).click()
+  await expect(page.locator('.contract-stake')).toContainText('8')
+  await expect(page.locator('.contract-target')).toContainText('Team D')
+  await expect(page.locator('.counter-history')).toContainText('×2')
+  await expectNoOverflow(page)
+})
+
+test('a failed Schneider declaration awards the opponents despite their lower card score', async ({ page }) => {
+  const room = await mockRoom(page)
+  await enterRoom(page)
+  const contract = { bid: 'SCHNEIDER_MUCK', label: 'Schneider Muck', gameType: 'MUCK', declarerIndex: 0, declaringTeam: 'M', targetTeam: 'M', requirement: 'SCHNEIDER', basePoints: 4, multiplier: 2, minimumPoints: 8, counters: [{ playerIndex: 1, counter: 'KONTRA' }] }
+  room.push({ phase: 'finished', gameState: playingState(), contract, gameOver: {
+    scores: { M: 80, D: 40 }, winningTeam: 'D', players, gamePoints: 8, matchScores: { M: 4, D: 14 }, matchWinner: null, contract,
+    scoring: { basePoints: 4, schneiderBonus: 0, schwarzBonus: 0, multiplier: 2, declarationSucceeded: false,
+      explanation: 'Team M musste die Gegner bei höchstens 30 Punkten halten. Ansage verloren; dieses Ziel bleibt auch nach Kontra/Re bestehen.' }
+  } })
+  await expect(page.locator('.round-winner .scorecard-team')).toContainText('Team D')
+  await expect(page.locator('.result-explanation')).toContainText('Ansage verloren')
+  await expect(page.locator('.score-breakdown')).toContainText('×2')
+  await expect(page.locator('.score-breakdown')).toContainText('8 Matchpunkte')
+})
+
+test('Re doubles again without moving an announced Schneider goal to the opponents', async ({ page }) => {
+  const room = await mockRoom(page)
+  await enterRoom(page)
+  room.push({
+    phase: 'playing', gameState: playingState(), legalCounters: ['RE'],
+    contract: { bid: 'SCHNEIDER_MUCK', label: 'Schneider Muck', gameType: 'MUCK', declarerIndex: 0, declaringTeam: 'M', targetTeam: 'M', requirement: 'SCHNEIDER', basePoints: 4, multiplier: 2, minimumPoints: 8, counters: [{ playerIndex: 1, counter: 'KONTRA' }] }
+  })
+  await page.getByRole('button', { name: 'Re', exact: true }).click()
+  await expect(page.locator('.contract-stake')).toContainText('16')
+  await expect(page.locator('.contract-target')).toContainText('Team M')
+  await expect(page.locator('.contract-target')).toContainText('30 Punkten')
+  await expect(page.locator('.counter-history')).toContainText('×4')
+  await expect(page.getByRole('button', { name: 'Re', exact: true })).toHaveCount(0)
 })
 
 for (const outcome of ['win', 'loss', 'draw', 'match'] as const) {

@@ -1,6 +1,11 @@
 package io.github.rossner.mucken.engine.server
 
 import io.github.rossner.mucken.engine.agent.rl.*
+import io.github.rossner.mucken.engine.agent.BiddingAgent
+import io.github.rossner.mucken.engine.functions.announceCounter
+import io.github.rossner.mucken.engine.functions.legalCounter
+import io.github.rossner.mucken.engine.functions.settleContract
+import io.github.rossner.mucken.engine.functions.startContractPlay
 import io.github.rossner.mucken.engine.functions.initGame
 import io.github.rossner.mucken.engine.functions.step
 import io.github.rossner.mucken.engine.model.*
@@ -45,15 +50,17 @@ class GameRoom(
     private val seats = mutableMapOf<PlayerIndex, Seat>()
     private val smartAI = mutableMapOf(0 to true, 1 to true, 2 to true, 3 to true)
     private var host = PlayerIndex.A
+    // Chosen once for the first hand, then advanced only on an accepted new game.
+    // Host migration, reconnects and trick winners never change the dealer.
+    private var dealer: PlayerIndex? = null
     private var game: Game? = null
     private var gameType = GameType.MUCK
     private var hintsAllowed = true
     private var turnSeconds = 0
     private var pace = "normal"
     private val matchScores = mutableMapOf("M" to 0, "D" to 0)
-    private val bids = mutableListOf<ServerMessage.BidUpdate>()
-    private var bidOrder = emptyList<PlayerIndex>()
-    private var bidPosition = 0
+    private var bidding: Bidding? = null
+    private val biddingAgent = BiddingAgent()
     private var lastTrick: ServerMessage.TrickWon? = null
     private var result: ServerMessage.GameOver? = null
     private var displayedBoard: List<BoardCardDto>? = null
@@ -162,9 +169,17 @@ class GameRoom(
                 } else reject(session, "Ungültige Raumeinstellung.")
             }
             is ClientMessage.DeclareBid -> {
-                if (state != RoomState.BIDDING || !isActive(index) || message.gameType !in listOf("MUCK", "WENZ")) {
+                val bid = runCatching { Bid.valueOf(message.gameType) }.getOrNull()
+                if (state != RoomState.BIDDING || !isActive(index)) {
                     reject(session, "Du bist mit der Ansage nicht dran.")
-                } else acceptBid(index, message.gameType)
+                } else if (message.gameType != "PASS" && (bid == null || bid !in bidding!!.legalBids(index))) {
+                    reject(session, "Die Ansage muss höher sein als das aktuelle Spiel.")
+                } else acceptBid(index, bid)
+            }
+            is ClientMessage.Counter -> {
+                val counter = runCatching { Counter.valueOf(message.counter) }.getOrNull()
+                if (counter == null || counter != counterFor(index)) reject(session, "Kontra/Re ist hier nicht erlaubt oder du hast bereits eine Karte gespielt.")
+                else acceptCounter(index, counter)
             }
             is ClientMessage.PlayCard -> {
                 val g = game
@@ -183,29 +198,35 @@ class GameRoom(
     private fun canConfigure(index: PlayerIndex) = index == host && state in listOf(RoomState.LOBBY, RoomState.FINISHED)
     private fun touch() { lastActivity = System.currentTimeMillis() }
     private fun activeIndex(): PlayerIndex? = when (state) {
-        RoomState.BIDDING -> bidOrder.getOrNull(bidPosition)
+        RoomState.BIDDING -> bidding?.activePlayer
         RoomState.PLAYING -> game?.activePlayer?.playerIndex
         else -> null
     }
     private fun isActive(index: PlayerIndex) = activeIndex() == index
     private fun name(index: PlayerIndex) = seats[index]?.name ?: "KI ${index.value + 1}"
     private fun connected(index: PlayerIndex) = seats[index]?.session != null
-    private fun network() = networks[gameType]
+    private fun network() = networks[if (gameType == GameType.PFLICHT_MUCK) GameType.MUCK else gameType]
+    private fun currentContract() = if (state == RoomState.BIDDING) bidding?.contract else game?.contract
+    private fun counterFor(index: PlayerIndex): Counter? = when (state) {
+        RoomState.BIDDING -> bidding?.contract?.legalCounter(index, false)
+        RoomState.PLAYING -> game?.let { legalCounter(it, index) }
+        else -> null
+    }
     private fun scoreMap() = game?.calculateScore()?.mapKeys { it.key.name } ?: mapOf("M" to 0, "D" to 0)
     private fun delayFor(base: Long) = (base * when (pace) { "fast" -> .2; "relaxed" -> 1.8; else -> 1.0 }).toLong()
 
     private suspend fun start() {
         cancelTimer()
         humanDeadline = null
-        game = initGame(randStart = true).also { step(it, StateTransfer.InitTransfer) }
+        val nextDealer = dealer?.nextClockwise() ?: PlayerIndex.entries.random()
+        val forehand = nextDealer.nextClockwise()
+        game = initGame(startPlayer = forehand).also { step(it, StateTransfer.InitTransfer) }
+        dealer = nextDealer
         gameType = GameType.MUCK
         lastTrick = null
         displayedBoard = null
         result = null
-        bids.clear()
-        bidPosition = 0
-        val first = game!!.activePlayer.playerIndex.value
-        bidOrder = (0..3).map { PlayerIndex.entries[(first + it) % 4] }
+        bidding = Bidding(forehand)
         state = RoomState.BIDDING
         scheduleTurn()
         broadcast()
@@ -257,14 +278,18 @@ class GameRoom(
         if (!isActive(index)) return
         when (state) {
             RoomState.BIDDING -> {
-                val count = game!!.player.first { it.playerIndex == index }.cards.count { it.value == Value.UNTER }
-                val bid = if (!connected(index) && index !in seats && smartAI[index.value] == true
-                    && kotlin.random.Random.nextDouble() < listOf(.02, .12, .38, .68, .92)[count]) "WENZ" else "MUCK"
-                acceptBid(index, bid)
+                val hand = game!!.player.first { it.playerIndex == index }.cards.toList()
+                val decision = if (smartAI[index.value] == true && index !in seats) biddingAgent.decide(hand, index, bidding!!) else null
+                if (decision?.counter != null) acceptCounter(index, decision.counter)
+                else acceptBid(index, decision?.bid)
             }
             RoomState.PLAYING -> {
                 val g = game!!
                 val player = g.player.first { it.playerIndex == index }
+                if (smartAI[index.value] == true && !connected(index)) {
+                    val counter = g.contract?.let { biddingAgent.counter(player.cards.toList(), index, it) }
+                    if (counter != null && counter == counterFor(index)) acceptCounter(index, counter)
+                }
                 val valid = player.cards.filter { isValidMove(g, it, player) }
                 val card = if (smartAI[index.value] == true && network() != null) {
                     RLAgent(player, g, network()!!).doMove().cards.first()
@@ -275,18 +300,31 @@ class GameRoom(
         }
     }
 
-    private suspend fun acceptBid(index: PlayerIndex, bid: String) {
+    private suspend fun acceptBid(index: PlayerIndex, bid: Bid?) {
         cancelTimer()
         humanDeadline = null
-        bids += ServerMessage.BidUpdate(index.value, bid)
-        bidPosition++
-        if (bid == "WENZ" || bidPosition == 4) {
-            gameType = if (bid == "WENZ") GameType.WENZ else GameType.MUCK
-            game!!.gameType = gameType
-            game!!.state = State.RUNNING
-            state = RoomState.PLAYING
-        }
+        bidding!!.announce(index, bid)
+        if (bidding!!.completed) beginPlay()
         scheduleTurn()
+        broadcast()
+    }
+
+    private fun beginPlay() {
+        startContractPlay(game!!, bidding!!)
+        gameType = game!!.gameType
+        state = RoomState.PLAYING
+    }
+
+    private suspend fun acceptCounter(index: PlayerIndex, counter: Counter) {
+        if (state == RoomState.BIDDING) {
+            cancelTimer()
+            humanDeadline = null
+            bidding!!.counter(index)
+            beginPlay()
+            scheduleTurn()
+        } else {
+            announceCounter(game!!, index, counter)
+        }
         broadcast()
     }
 
@@ -321,15 +359,14 @@ class GameRoom(
         cancelTimer()
         state = RoomState.FINISHED
         val scores = scoreMap()
-        val winner = when {
-            scores.getValue("M") > scores.getValue("D") -> "M"
-            scores.getValue("D") > scores.getValue("M") -> "D"
-            else -> "draw"
-        }
-        val points = if (gameType == GameType.WENZ) 3 else 2
+        val settlement = settleContract(game!!)
+        val winner = settlement.winningTeam?.name ?: "draw"
+        val points = settlement.points
         if (winner != "draw") matchScores[winner] = matchScores.getValue(winner) + points
         result = ServerMessage.GameOver(scores, winner, playerInfos(), points, matchScores.toMap(),
-            matchScores.entries.firstOrNull { it.value >= 21 }?.key)
+            matchScores.entries.firstOrNull { it.value >= 21 }?.key, currentContract()?.toDto(),
+            ScoringDto(settlement.basePoints, settlement.schneiderBonus, settlement.schwarzBonus,
+                settlement.multiplier, settlement.declarationSucceeded, settlement.explanation))
     }
 
     private suspend fun hint(session: WebSocketSession, index: PlayerIndex) {
@@ -380,12 +417,18 @@ class GameRoom(
                 scoreMap(), g.activePlayer.playerIndex.value, g.scoreStacks.values.sumOf { it.cards.size } / 4,
                 playerInfos(), matchScores.toMap(), gameType.name),
             biddingHand = if (state == RoomState.BIDDING) hand else emptyList(),
-            biddingHistory = bids.toList(),
-            validBids = if (state == RoomState.BIDDING && active) listOf("MUCK", "WENZ") else emptyList(),
+            biddingHistory = bidding?.history?.map { ServerMessage.BidUpdate(it.playerIndex.value, it.bid?.name ?: "PASS", it.round) } ?: emptyList(),
+            validBids = if (state == RoomState.BIDDING && active) listOf("PASS") + bidding!!.legalBids(index).map { it.name } else emptyList(),
             validCards = if (state == RoomState.PLAYING && active) g!!.player.first { it.playerIndex == index }.cards
                 .filter { isValidMove(g, it, g.activePlayer) }.map { it.toDto() } else emptyList(),
             gameOver = result, lastTrick = lastTrick, turnDeadline = deadline,
-            aiAvailable = network() != null
+            aiAvailable = network() != null,
+            dealerIndex = dealer?.value,
+            forehandIndex = dealer?.nextClockwise()?.value,
+            activeBidderIndex = if (state == RoomState.BIDDING) activeIndex()?.value else null,
+            auctionRound = bidding?.round ?: 1,
+            contract = currentContract()?.toDto(),
+            legalCounters = listOfNotNull(counterFor(index)?.name)
         )
     }
 
@@ -433,6 +476,12 @@ fun validPlayerName(raw: String): String? = raw.trim().takeIf {
 
 fun Card.toDto() = CardDto(color.name, value.name)
 fun parseCard(color: String, value: String): Card? = runCatching { Card(Color.valueOf(color), Value.valueOf(value)) }.getOrNull()
+
+private fun GameContract.toDto() = ContractDto(
+    bid?.name ?: "PFLICHT_MUCK", commonName, gameType.name, declarer?.value, declaringTeam?.name, targetTeam?.name,
+    bid?.requirement?.name ?: "PFLICHT", basePoints, multiplier, basePoints * multiplier,
+    counters.map { CounterDto(it.playerIndex.value, it.counter.name) }
+)
 
 private fun trickExplanation(board: List<BoardCardDto>, winner: PlayerIndex, type: GameType): String {
     val card = board.first { it.playerIndex == winner.value }.card.let { parseCard(it.color, it.value)!! }

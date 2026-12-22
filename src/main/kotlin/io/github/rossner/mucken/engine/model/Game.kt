@@ -7,7 +7,9 @@ data class Game(
     var state: State,
     var gameType: GameType,
     val gameTypeCalls: List<Pair<Player, GameType>>,
-    var activePlayer: Player
+    var activePlayer: Player,
+    /** Null for legacy card-play-only simulations; optional for trained agents. */
+    var contract: GameContract? = null
 ) {
     /** Per-player play history: which cards each player has played across all rounds */
     val playHistory: MutableMap<PlayerIndex, MutableList<Card>> = mutableMapOf(
@@ -24,6 +26,8 @@ data class Game(
         }
         return rc
     }
+
+    fun calculateTricks(): Map<TeamIndex, Int> = scoreStacks.mapValues { it.value.cards.size / player.size }
 
     fun consolePrint(): String {
         val sb = StringBuilder()

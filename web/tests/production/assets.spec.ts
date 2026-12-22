@@ -26,13 +26,20 @@ test('packaged Ktor app serves JavaScript and CSS and boots after a deep-link re
   await page.reload()
   await expect(page.getByRole('button', { name: 'Spiel starten', exact: true })).toBeEnabled()
   await page.getByRole('button', { name: 'Spiel starten', exact: true }).click()
-  await expect.poll(async () => {
-    if (await page.locator('.game-table').count()) return true
-    const bid = page.getByRole('button', { name: 'Wenz!', exact: true })
-    return await bid.count() > 0 && await bid.isEnabled()
-  }).toBe(true)
-  if (!await page.locator('.game-table').count()) {
-    await page.getByRole('button', { name: 'Wenz!', exact: true }).click()
+  for (let turn = 0; turn < 8 && !await page.locator('.game-table').count(); turn++) {
+    await expect.poll(async () => {
+      if (await page.locator('.game-table').count()) return true
+      for (const name of ['Wenz!', 'Weiter']) {
+        const bid = page.getByRole('button', { name, exact: true })
+        if (await bid.count() > 0 && await bid.isEnabled()) return true
+      }
+      return false
+    }).toBe(true)
+    if (!await page.locator('.game-table').count()) {
+      const wenz = page.getByRole('button', { name: 'Wenz!', exact: true })
+      if (await wenz.isEnabled()) await wenz.click()
+      else await page.getByRole('button', { name: 'Weiter', exact: true }).click()
+    }
   }
   await expect(page.locator('.table-seat')).toHaveCount(4)
   await expect(page.locator('.seat-north .table-player-role')).toContainText('Dein Partner')

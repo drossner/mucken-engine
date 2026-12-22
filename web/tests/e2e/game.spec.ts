@@ -61,6 +61,8 @@ test('four browsers complete a game with reconnects, hints settings and trick re
         for (const p of pages) {
           const bid = p.getByRole('button', { name: 'Wenz!', exact: true })
           if (await bid.count() && await bid.isEnabled()) return true
+          const pass = p.getByRole('button', { name: 'Weiter', exact: true })
+          if (await pass.count() && await pass.isEnabled()) return true
           if (await p.locator('.hand button.playable').count()) return true
         }
         return false
@@ -76,6 +78,12 @@ test('four browsers complete a game with reconnects, hints settings and trick re
             restoredBid = true
           }
           await bid.click()
+          acted = true
+          break
+        }
+        const pass = p.getByRole('button', { name: 'Weiter', exact: true })
+        if (await pass.count() && await pass.isEnabled()) {
+          await pass.click()
           acted = true
           break
         }

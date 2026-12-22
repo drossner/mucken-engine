@@ -85,8 +85,8 @@ fun step(game: Game, stateTransfer: StateTransfer): Pair<Game, List<StateTransfe
 
 
             } else { // move state to the next player
-                val nextPlayerIndex = (stateTransfer.playerIndex.value + 1) % PlayerIndex.entries.size
-                game.activePlayer = game.player.first{ it.playerIndex.value == nextPlayerIndex }
+                val nextPlayerIndex = stateTransfer.playerIndex.nextClockwise()
+                game.activePlayer = game.player.first{ it.playerIndex == nextPlayerIndex }
 
                 return Pair(game, listOf(StateTransfer.PromptTransfer(game.activePlayer.playerIndex, game.state)))
             }

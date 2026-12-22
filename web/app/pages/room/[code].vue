@@ -88,7 +88,14 @@
       :valid-bids="biddingValidBids"
       :busy="busy"
       :remaining="remaining"
+      :dealer-name="seatName(dealerIndex)"
+      :forehand-name="seatName(forehandIndex)"
+      :active-bidder-name="seatName(activeBidderIndex)"
+      :auction-round="auctionRound"
+      :contract="contract"
+      :legal-counters="legalCounters"
       @bid="declareBid"
+      @counter="announceCounter"
     />
 
     <Transition
@@ -100,11 +107,13 @@
     <section v-if="phase === 'playing' && gameState" class="playing-layout" aria-label="Laufendes Spiel">
       <header class="table-game-header">
         <div>
-          <span class="game-type-badge" :class="gameState.gameType === 'WENZ' ? 'game-type-wenz' : 'game-type-muck'">{{ gameState.gameType === 'WENZ' ? 'Wenz' : 'Muck' }}</span>
+          <span class="game-type-badge" :class="gameState.gameType === 'WENZ' ? 'game-type-wenz' : 'game-type-muck'">{{ gameState.gameType === 'WENZ' ? 'Wenz' : gameState.gameType === 'PFLICHT_MUCK' ? 'Pflichtmuck' : 'Muck' }}</span>
           <span class="trick-number">Stich {{ trickNumber }} <span>/ 6</span></span>
         </div>
         <span class="compact-match-score" aria-label="Matchpunkte">Match <strong>M {{ gameState.matchScores.M ?? 0 }} <span>:</span> {{ gameState.matchScores.D ?? 0 }} D</strong></span>
       </header>
+      <p v-if="dealerIndex !== null && forehandIndex !== null" class="round-order">Geber: <strong>{{ seatName(dealerIndex) }}</strong> · Vorhand: <strong>{{ seatName(forehandIndex) }}</strong></p>
+      <ContractInfo v-if="contract" :contract="contract" :player-names="playerNames" :legal-counters="legalCounters" :busy="busy" @counter="announceCounter" />
 
       <GameBoard
         :board="gameState.board"
@@ -113,6 +122,8 @@
         :active-player-index="gameState.activePlayerIndex"
         :my-player-index="myPlayerIndex ?? 0"
         :last-trick="lastTrickWon"
+        :dealer-index="dealerIndex"
+        :forehand-index="forehandIndex"
       />
 
       <section class="turn-guide" :class="`guide-${guidance.kind}`" aria-label="Spielhinweis">
@@ -180,6 +191,8 @@ const {
   biddingHand, isBiddingTurn, biddingHistory, biddingValidBids,
   seatAI, hintsAllowed, hintCard, hintExplanation, lastTrickWon,
   turnSeconds, pace, turnDeadline, aiAvailable,
+  dealerIndex, forehandIndex, activeBidderIndex,
+  auctionRound, contract, legalCounters, announceCounter,
   startGame, playCard, switchSeat, declareBid,
   setSeatAI, setHintsAllowed, setRoomSettings, requestHint, disconnect,
   restoreSession, retryReconnect, savedRoom
@@ -197,6 +210,10 @@ const remaining = computed(() => turnDeadline.value ? Math.max(0, Math.ceil((tur
 const myTeam = computed(() => myPlayerIndex.value === null ? null : myPlayerIndex.value % 2 === 0 ? 'M' : 'D')
 const activePlayerName = computed(() => gameState.value?.players.find(player => player.index === gameState.value?.activePlayerIndex)?.name || 'Dein Mitspieler')
 const playerNames = computed(() => Object.fromEntries(lobbyPlayers.value.map(player => [player.index, player.name])))
+function seatName(index: number | null) {
+  if (index === null) return ''
+  return gameState.value?.players.find(player => player.index === index)?.name || playerNames.value[index] || `KI ${index + 1}`
+}
 const seats = computed(() => [0, 1, 2, 3].map(index => ({ index, player: lobbyPlayers.value.find(player => player.index === index) || null })))
 const emptySeatIndices = computed(() => [0, 1, 2, 3].filter(index => !lobbyPlayers.value.some(player => player.index === index)))
 const trickNumber = computed(() => {

@@ -19,6 +19,8 @@
     >
       <div class="seat-avatar" :class="`avatar-team-${playerAt(offset)?.team || 'M'}`" aria-hidden="true">
         {{ initials(playerAt(offset)?.name || 'KI') }}
+        <span v-if="playerAt(offset)?.index === dealerIndex" class="seat-round-role" title="Geber">G</span>
+        <span v-else-if="playerAt(offset)?.index === forehandIndex" class="seat-round-role" title="Vorhand">V</span>
         <span v-if="playerAt(offset)?.index === activePlayerIndex && board.length !== 4" class="seat-turn-dot"></span>
       </div>
       <strong class="table-player-name" :title="playerAt(offset)?.name">{{ playerAt(offset)?.name || 'KI' }}</strong>
@@ -77,6 +79,8 @@ const props = defineProps<{
   activePlayerIndex: number
   myPlayerIndex: number
   lastTrick: DeepReadonly<TrickWon> | null
+  dealerIndex: number | null
+  forehandIndex: number | null
 }>()
 
 const positions = ['south', 'west', 'north', 'east'] as const
@@ -91,7 +95,8 @@ function initials(name: string) {
 function seatLabel(offset: number) {
   const player = playerAt(offset)
   if (!player) return 'Freier Platz'
-  return `${player.name}, ${offset === 0 ? 'du' : offset === 2 ? 'dein Partner' : 'Gegner'}, Team ${player.team}, ${props.scores[player.team] ?? 0} Augen${player.index === props.activePlayerIndex && props.board.length !== 4 ? ', am Zug' : ''}`
+  const roundRole = player.index === props.dealerIndex ? ', Geber' : player.index === props.forehandIndex ? ', Vorhand' : ''
+  return `${player.name}, ${offset === 0 ? 'du' : offset === 2 ? 'dein Partner' : 'Gegner'}, Team ${player.team}, ${props.scores[player.team] ?? 0} Augen${roundRole}${player.index === props.activePlayerIndex && props.board.length !== 4 ? ', am Zug' : ''}`
 }
 
 // Vue keeps removed cards just long enough for the collection transition. No

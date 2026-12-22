@@ -88,6 +88,7 @@ class ServerTest {
         socket = replacement
         socket.command(ClientMessage.DeclareBid("WENZ"))
         snapshot = socket.next()
+        while (snapshot.phase == "bidding") snapshot = socket.next()
         assertEquals("playing", snapshot.phase)
         while (snapshot.validCards.isEmpty()) snapshot = socket.next()
         val playing = client.webSocketSession("/game")
@@ -240,7 +241,7 @@ class ServerTest {
         snapshot = b.next()
         assertEquals(deadline, snapshot.turnDeadline)
         snapshot = b.next(20_000)
-        assertTrue(snapshot.biddingHistory.any { it.playerIndex == created.playerIndex && it.declaredType == "MUCK" })
+        assertTrue(snapshot.biddingHistory.any { it.playerIndex == created.playerIndex && it.declaredType == "PASS" })
         assertTrue(snapshot.validBids.isEmpty())
         b.close()
     }
@@ -262,6 +263,7 @@ class ServerTest {
         while (snapshot.validBids.isEmpty()) snapshot = a.next()
         a.command(ClientMessage.DeclareBid("WENZ"))
         snapshot = a.next()
+        while (snapshot.phase == "bidding") snapshot = a.next()
         while (snapshot.validCards.isEmpty()) snapshot = a.next()
         a.command(ClientMessage.RequestHint)
         val hint = a.next<ServerMessage.HintResponse>()

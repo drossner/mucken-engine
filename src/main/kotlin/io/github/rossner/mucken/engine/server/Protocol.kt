@@ -47,7 +47,11 @@ sealed class ClientMessage {
 
     @Serializable
     @SerialName("declare_bid")
-    data class DeclareBid(val gameType: String) : ClientMessage()  // "MUCK" or "WENZ"
+    data class DeclareBid(val gameType: String) : ClientMessage()  // "PASS" or a Bid enum name
+
+    @Serializable
+    @SerialName("counter")
+    data class Counter(val counter: String) : ClientMessage()
 
     @Serializable
     @SerialName("rejoin_room")
@@ -95,7 +99,7 @@ sealed class ServerMessage {
 
     @Serializable
     @SerialName("bid_update")
-    data class BidUpdate(val playerIndex: Int, val declaredType: String) : ServerMessage()
+    data class BidUpdate(val playerIndex: Int, val declaredType: String, val round: Int = 1) : ServerMessage()
 
     @Serializable
     @SerialName("game_started")
@@ -144,7 +148,9 @@ sealed class ServerMessage {
         val players: List<GamePlayerInfo>,
         val gamePoints: Int,
         val matchScores: Map<String, Int>,
-        val matchWinner: String?
+        val matchWinner: String?,
+        val contract: ContractDto? = null,
+        val scoring: ScoringDto? = null
     ) : ServerMessage()
 
     @Serializable
@@ -170,7 +176,13 @@ sealed class ServerMessage {
         val gameOver: GameOver? = null,
         val lastTrick: TrickWon? = null,
         val turnDeadline: Long? = null,
-        val aiAvailable: Boolean = false
+        val aiAvailable: Boolean = false,
+        val dealerIndex: Int? = null,
+        val forehandIndex: Int? = null,
+        val activeBidderIndex: Int? = null,
+        val auctionRound: Int = 1,
+        val contract: ContractDto? = null,
+        val legalCounters: List<String> = emptyList()
     ) : ServerMessage()
 
     @Serializable
@@ -182,6 +194,34 @@ sealed class ServerMessage {
 
 @Serializable
 data class CardDto(val color: String, val value: String)
+
+@Serializable
+data class CounterDto(val playerIndex: Int, val counter: String)
+
+@Serializable
+data class ContractDto(
+    val bid: String,
+    val label: String,
+    val gameType: String,
+    val declarerIndex: Int?,
+    val declaringTeam: String?,
+    val targetTeam: String?,
+    val requirement: String,
+    val basePoints: Int,
+    val multiplier: Int,
+    val minimumPoints: Int,
+    val counters: List<CounterDto>
+)
+
+@Serializable
+data class ScoringDto(
+    val basePoints: Int,
+    val schneiderBonus: Int,
+    val schwarzBonus: Int,
+    val multiplier: Int,
+    val declarationSucceeded: Boolean?,
+    val explanation: String
+)
 
 @Serializable
 data class BoardCardDto(val card: CardDto, val playerIndex: Int, val playerName: String)

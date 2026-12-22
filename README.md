@@ -46,7 +46,8 @@ fly deploy
 
 ### Backend (Kotlin + Ktor)
 
-- **Game engine**: Complete Mucken rules implementation (trick-taking, scoring, trump logic)
+- **Game engine**: Mucken trick-taking plus the agreed house-rule bidding, contract goals, and scoring
+- **Bidding AI**: Private-hand heuristic in the app; separate trainable 12.8k-parameter bidding policy
 - **Neural network**: 243 → 128 → 64 → 24 architecture (~41k parameters), trained with REINFORCE + Adam optimizer
 - **Web server**: Ktor 3.6.3 with WebSocket-based game sessions
 - **Game rooms**: Create/join rooms with a 4-character code, empty seats are filled by AI
@@ -54,7 +55,22 @@ fly deploy
 Key paths:
 - `src/.../engine/` — game engine (model, rules, state machine)
 - `src/.../agent/rl/` — neural network, RL agent, training pipeline
+- `src/.../agent/rl/bidding/` — independent bidding policy, training and evaluation
 - `src/.../server/` — Ktor server, WebSocket protocol, game rooms
+
+### Training agents
+
+The original card-play trainer and models are preserved. For a separate bidding
+policy trained using frozen card agents and actual contract match points:
+
+```bash
+./gradlew trainBidding --args='--games 20000 --output models/bidding_v1.bin'
+./gradlew trainBidding --args='--continue models/bidding_v1.bin --games 20000'
+```
+
+See [BIDDING_TRAINING.md](BIDDING_TRAINING.md) for warm-up, evaluation, checkpoint
+behavior, and standalone use. Training does not automatically replace the app's
+heuristic bidder. The original trainer is available via `./gradlew trainCards`.
 
 ### Frontend (Nuxt 4 + Vue 3)
 
@@ -68,6 +84,7 @@ Key paths:
 - A four-seat felt table with your partner opposite, seat-local scores, and card/trick animations
 - An original inline-SVG illustrated deck, a non-modal bidding sheet, and contextual turn guidance
 - Round summaries with explicit point awards and progress toward 21 match points
+- Real Muck/Wenz declarations, Schneider/Schwarz overcalls, Pflichtmuck, and Kontra/Re with server-validated actions
 
 Animations follow server snapshots rather than delaying gameplay, and respect
 the browser's reduced-motion preference. The deck needs no image downloads or external fonts.
@@ -162,9 +179,17 @@ otherwise production uses the page's own origin. For local API proxying,
   Ship the frontend and backend together: the token/snapshot protocol replaces
   the old name-based reconnect protocol; old clients must reload.
 
-The in-app guide documents the implemented scoring: fixed teams in both Muck
-and Wenz, 2/3 match points per win respectively, ties score no match points,
-and the first team to reach 21 wins. Regional variants may differ.
+The in-app guide and [BIDDING_RULES.md](BIDDING_RULES.md) document the precise
+house rules, boundaries, bonus arithmetic, and standalone engine API. Declared
+games do not draw; only Pflichtmuck at 60:60 scores no match points.
+The first team to reach 21 wins. Regional variants may differ.
+
+The dealer is selected once, then rotates one seat clockwise on each next game.
+Vorhand bids and leads first; the dealer bids last. Host migration and reconnects
+do not alter these roles. Overcalls open another full clockwise bidding round.
+
+Game declarations now send `PASS` separately from `MUCK`. Ship frontend and
+backend together; old clients using `MUCK` to mean "Weiter" are incompatible.
 
 ## Tech Stack
 

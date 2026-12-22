@@ -5,9 +5,7 @@ data class Player(
     val cards: MutableList<Card>
 ) {
     val teamIndex: TeamIndex
-        get() {
-            return if(playerIndex.value % 2 == 0) TeamIndex.M else TeamIndex.D
-        }
+        get() = playerIndex.teamIndex
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -39,11 +37,12 @@ data class Player(
 }
 
 enum class PlayerIndex(val value: Int) {
-    A(0), B(1), C(2), D(3)
+    A(0), B(1), C(2), D(3);
+
+    fun nextClockwise(): PlayerIndex = entries[(value + 1) % entries.size]
+    val teamIndex: TeamIndex get() = if (value % 2 == 0) TeamIndex.M else TeamIndex.D
 }
 
 enum class TeamIndex {
     M, D
 }
-
-

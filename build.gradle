@@ -60,6 +60,20 @@ test {
     useJUnitPlatform()
 }
 
+tasks.register('trainBidding', JavaExec) {
+    group = 'application'
+    description = 'Train/evaluate the separate contract-aware bidding policy'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'io.github.rossner.mucken.engine.agent.rl.bidding.TrainBiddingKt'
+}
+
+tasks.register('trainCards', JavaExec) {
+    group = 'application'
+    description = 'Run the original card-play trainer (unchanged training defaults)'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'io.github.rossner.mucken.engine.agent.rl.TrainAndEvaluateKt'
+}
+
 tasks.named('shadowJar') {
     filesMatching('META-INF/*.kotlin_module') {
         duplicatesStrategy = DuplicatesStrategy.INCLUDE

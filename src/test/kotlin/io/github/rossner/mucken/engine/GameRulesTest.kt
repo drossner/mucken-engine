@@ -23,6 +23,20 @@ class GameRulesTest {
         assertEquals(120, game.player.flatMap { it.cards }.sumOf { it.value.points })
     }
 
+    @Test fun `clockwise seats wrap and explicit forehand keeps the deal intact`() {
+        assertEquals(listOf(PlayerIndex.B, PlayerIndex.C, PlayerIndex.D, PlayerIndex.A),
+            PlayerIndex.entries.map { it.nextClockwise() })
+        assertEquals(PlayerIndex.A, initGame().activePlayer.playerIndex)
+        for (forehand in PlayerIndex.entries) {
+            val game = initGame(startPlayer = forehand)
+            assertEquals(forehand, game.activePlayer.playerIndex)
+            assertEquals(24, game.player.flatMap { it.cards }.toSet().size)
+            assertTrue(game.player.all { it.cards.size == 6 })
+            step(game, StateTransfer.InitTransfer)
+            assertEquals(forehand, game.activePlayer.playerIndex)
+        }
+    }
+
     @Test fun `trump definition differs between Muck and Wenz`() {
         for (color in Color.entries) for (value in Value.entries) {
             val c = card(color, value)

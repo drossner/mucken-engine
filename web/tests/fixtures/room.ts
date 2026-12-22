@@ -40,7 +40,9 @@ export async function mockRoom(page: Page) {
       hostIndex: 0, seatAI: {}, hintsAllowed: true, turnSeconds: 0, pace: 'normal'
     },
     gameState: null, biddingHand: [], biddingHistory: [], validBids: [], validCards: [],
-    gameOver: null, lastTrick: null, turnDeadline: null, aiAvailable: true
+    gameOver: null, lastTrick: null, turnDeadline: null, aiAvailable: true,
+    dealerIndex: null, forehandIndex: null, activeBidderIndex: null,
+    contract: null, auctionRound: 1, legalCounters: []
   }
   function push(update: Partial<Snapshot>) {
     state = { ...state, ...update }
@@ -49,14 +51,16 @@ export async function mockRoom(page: Page) {
   await page.routeWebSocket('**/game', route => {
     socket = route
     route.onMessage(raw => {
-      const message = JSON.parse(String(raw)) as { type: string; color?: string; value?: string }
+      const message = JSON.parse(String(raw)) as { type: string; color?: string; value?: string; counter?: string }
       if (message.type === 'create_room' || message.type === 'rejoin_room') {
         route.send(JSON.stringify({ type: message.type === 'create_room' ? 'room_created' : 'room_rejoined', roomCode: 'ABCD', playerIndex: 0, reconnectToken: 'test-only-token' }))
         push({})
       } else if (message.type === 'start_game') {
-        push({ phase: 'bidding', biddingHand: [...hand], validBids: ['MUCK', 'WENZ'], gameOver: null })
+        push({ phase: 'bidding', biddingHand: [...hand], validBids: ['PASS', 'MUCK', 'WENZ', 'SCHNEIDER_MUCK', 'SCHNEIDER_WENZ', 'SCHWARZ_MUCK', 'SCHWARZ_WENZ'], gameOver: null,
+          dealerIndex: 3, forehandIndex: 0, activeBidderIndex: 0 })
       } else if (message.type === 'declare_bid') {
-        push({ phase: 'playing', gameState: playingState(), validCards: [{ color: 'SCHELLEN', value: 'ASS' }], validBids: [], biddingHand: [] })
+        push({ phase: 'playing', gameState: playingState(), validCards: [{ color: 'SCHELLEN', value: 'ASS' }], validBids: [], biddingHand: [], activeBidderIndex: null,
+          contract: { bid: 'WENZ', label: 'Wenz', gameType: 'WENZ', declarerIndex: 0, declaringTeam: 'M', targetTeam: 'M', requirement: 'NORMAL', basePoints: 3, multiplier: 1, minimumPoints: 3, counters: [] } })
       } else if (message.type === 'play_card' && state.gameState) {
         const card = state.gameState.hand.find(c => c.color === message.color && c.value === message.value)
         if (!card) return
@@ -66,6 +70,15 @@ export async function mockRoom(page: Page) {
           validCards: [],
           lastTrick: { winnerIndex: 2, winnerName: 'Leni', cards: board.map(b => b.card), scores: { M: 46, D: 24 }, explanation: 'Herz Unter gewinnt als höchster Trumpf. 34 Augen für Team M.' }
         })
+      } else if (message.type === 'counter' && state.contract && state.legalCounters.includes(message.counter || '')) {
+        const counter = message.counter!
+        const multiplier = state.contract.multiplier * 2
+        push({ phase: 'playing', gameState: state.gameState || { ...playingState(), gameType: state.contract.gameType },
+          validBids: [], biddingHand: [], activeBidderIndex: null, contract: {
+          ...state.contract, multiplier, minimumPoints: state.contract.basePoints * multiplier,
+          targetTeam: state.contract.requirement === 'NORMAL' ? (state.contract.targetTeam === 'M' ? 'D' : 'M') : state.contract.targetTeam,
+          counters: [...state.contract.counters, { playerIndex: 0, counter }]
+        }, legalCounters: [] })
       }
     })
   })

@@ -10,6 +10,13 @@
     </div>
     <h3 class="result-title">{{ resultTitle }}</h3>
     <p class="result-explanation">{{ resultExplanation }}</p>
+    <section v-if="result.scoring && result.winningTeam !== 'draw'" class="score-breakdown" aria-label="Wertung">
+      <strong>{{ result.contract?.label }}</strong>
+      <p>{{ result.scoring.basePoints }} Grundwert<span v-if="result.scoring.schneiderBonus"> + {{ result.scoring.schneiderBonus }} Schneider</span><span v-if="result.scoring.schwarzBonus"> + {{ result.scoring.schwarzBonus }} Schwarz</span>
+        <span v-if="result.scoring.multiplier > 1"> · danach ×{{ result.scoring.multiplier }} ({{ result.contract?.counters.map(c => c.counter === 'RE' ? 'Re' : 'Kontra').join(' / ') }})</span>
+        = <strong>{{ result.gamePoints }} Matchpunkte</strong>
+      </p>
+    </section>
 
     <div class="round-scorecards">
       <article
@@ -78,6 +85,7 @@ const resultTitle = computed(() => {
   return outcome.value === 'draw' ? 'Geteilt ist auch gespielt.' : outcome.value === 'win' ? 'Diese Runde gehört euch!' : 'Die nächste gehört euch.'
 })
 const resultExplanation = computed(() => {
+  if (props.result.scoring) return props.result.scoring.explanation
   if (outcome.value === 'draw') return '60:60 Punkten. Diese Runde werden keine Matchpunkte vergeben.'
   return `Team ${props.result.winningTeam} gewinnt ${props.gameType === 'WENZ' ? 'den Wenz' : 'den Muck'} und erhält ${props.result.gamePoints} Matchpunkte.`
 })
