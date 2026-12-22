@@ -22,6 +22,13 @@ import java.util.concurrent.ConcurrentHashMap
 
 enum class RoomState { LOBBY, BIDDING, PLAYING, FINISHED }
 
+internal fun aiName(index: PlayerIndex): String = when (index) {
+    PlayerIndex.A -> "Wolfgang"
+    PlayerIndex.B -> "Magic Mike"
+    PlayerIndex.C -> "Saach Kadder"
+    PlayerIndex.D -> "Berry"
+}
+
 data class RoomTiming(
     val aiMillis: Long = 800,
     val trickMillis: Long = 2500,
@@ -217,7 +224,7 @@ class GameRoom(
         else -> null
     }
     private fun isActive(index: PlayerIndex) = activeIndex() == index
-    private fun name(index: PlayerIndex) = seats[index]?.name ?: "KI ${index.value + 1}"
+    private fun name(index: PlayerIndex) = seats[index]?.name ?: aiName(index)
     private fun connected(index: PlayerIndex) = seats[index]?.session != null
     private fun network() = networks[if (gameType == GameType.PFLICHT_MUCK) GameType.MUCK else gameType]
     private fun currentContract() = if (state == RoomState.BIDDING) bidding?.contract else game?.contract

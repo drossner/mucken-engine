@@ -47,7 +47,7 @@
             <span v-if="seat.player.isHost" class="seat-tag">Host</span>
             <span v-if="seat.player.index === myPlayerIndex" class="seat-tag">Du</span>
           </span>
-          <span v-else class="seat-empty">Frei — hier Platz nehmen</span>
+          <span v-else class="seat-empty">{{ aiName(seat.index) }} · KI<br /><small>Frei — hier Platz nehmen</small></span>
         </button>
       </div>
       <div v-if="isHost" class="host-settings">
@@ -56,7 +56,7 @@
           <button class="btn btn-sm" :disabled="busy" :class="hintsAllowed ? 'btn-primary' : 'btn-secondary'" @click="setHintsAllowed(!hintsAllowed)">{{ hintsAllowed ? 'Ja' : 'Nein' }}</button>
         </div>
         <div v-for="seat in emptySeatIndices" :key="seat" class="setting-row">
-          <span>Platz {{ seat + 1 }} KI:</span>
+          <span>{{ aiName(seat) }} · Platz {{ seat + 1 }}:</span>
           <button class="btn btn-sm" :disabled="busy" :class="seatAI[seat] ? 'btn-primary' : 'btn-secondary'" @click="setSeatAI(seat, !seatAI[seat])">{{ seatAI[seat] ? 'Schlau' : 'Zufällig' }}</button>
         </div>
         <label class="setting-row">Zugzeit
@@ -194,6 +194,7 @@
 import { cardPoints, playGuidance } from '~/utils/cards'
 import { nextBidder } from '~/utils/bidding'
 import { bidLabel } from '~/utils/contracts'
+import { aiName } from '~/utils/players'
 
 const {
   phase, roomCode, myPlayerIndex, isHost,
@@ -235,10 +236,12 @@ const lastAnnouncement = computed(() => {
   return call.declaredType === 'PASS' ? `${seatName(call.playerIndex)} passt` : `${seatName(call.playerIndex)} sagt ${bidLabel(call.declaredType)}`
 })
 const activePlayerName = computed(() => gameState.value?.players.find(player => player.index === gameState.value?.activePlayerIndex)?.name || 'Dein Mitspieler')
-const playerNames = computed(() => Object.fromEntries(lobbyPlayers.value.map(player => [player.index, player.name])))
+const playerNames = computed(() => Object.fromEntries([0, 1, 2, 3].map(index => [
+  index, lobbyPlayers.value.find(player => player.index === index)?.name || aiName(index)
+])))
 function seatName(index: number | null) {
   if (index === null) return ''
-  return gameState.value?.players.find(player => player.index === index)?.name || playerNames.value[index] || `KI ${index + 1}`
+  return gameState.value?.players.find(player => player.index === index)?.name || playerNames.value[index] || aiName(index)
 }
 const seats = computed(() => [0, 1, 2, 3].map(index => ({ index, player: lobbyPlayers.value.find(player => player.index === index) || null })))
 const emptySeatIndices = computed(() => [0, 1, 2, 3].filter(index => !lobbyPlayers.value.some(player => player.index === index)))

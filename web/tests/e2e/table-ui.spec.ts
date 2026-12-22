@@ -88,6 +88,26 @@ test('bids stay at their seats across renewed rounds and a refresh', async ({ pa
   await expectNoOverflow(page)
 })
 
+test('named AI seats appear in the lobby table and announcements without replacing humans', async ({ page }) => {
+  const room = await mockRoom(page)
+  await enterRoom(page)
+  room.push({ lobby: { ...room.current().lobby, players: [{ index: 0, name: 'Anna', isHost: true }] } })
+  await expect(page.locator('.seat-empty', { hasText: 'Magic Mike' })).toBeVisible()
+  await expect(page.locator('.seat-empty', { hasText: 'Saach Kadder' })).toBeVisible()
+  await expect(page.locator('.seat-empty', { hasText: 'Berry' })).toBeVisible()
+  await page.getByRole('button', { name: 'Spiel starten', exact: true }).click()
+  await expect(page.locator('.seat-south .table-player-name')).toHaveText('Anna')
+  await expect(page.locator('.seat-west .table-player-name')).toHaveText('Magic Mike')
+  await expect(page.locator('.seat-north .table-player-name')).toHaveText('Saach Kadder')
+  await expect(page.locator('.seat-east .table-player-name')).toHaveText('Berry')
+  room.push({ activeBidderIndex: 2, validBids: [],
+    biddingHistory: [{ playerIndex: 1, declaredType: 'WENZ', round: 1 }],
+    contract: { bid: 'WENZ', label: 'Wenz', gameType: 'WENZ', declarerIndex: 1, declaringTeam: 'D', targetTeam: 'D', requirement: 'NORMAL', basePoints: 3, multiplier: 1, minimumPoints: 3, counters: [] } })
+  await expect(page.locator('.contract-heading')).toContainText('Angesagt von Magic Mike')
+  await expect(page.locator('.auction-last')).toContainText('Magic Mike sagt Wenz!')
+  await expectNoOverflow(page)
+})
+
 test('320px screens and reduced motion keep gameplay readable and functional', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 740 })
   await page.emulateMedia({ reducedMotion: 'reduce' })

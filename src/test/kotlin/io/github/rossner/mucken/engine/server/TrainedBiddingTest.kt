@@ -2,6 +2,7 @@ package io.github.rossner.mucken.engine.server
 
 import io.github.rossner.mucken.engine.agent.rl.bidding.BiddingAction
 import io.github.rossner.mucken.engine.agent.rl.bidding.RLBiddingAgent
+import io.github.rossner.mucken.engine.model.PlayerIndex
 import io.ktor.client.plugins.websocket.*
 import io.ktor.server.testing.*
 import io.ktor.websocket.*
@@ -50,6 +51,8 @@ class TrainedBiddingTest {
         }
         // A constant learned preference is used, rather than the hand-based heuristic.
         assertEquals("SCHWARZ_WENZ", snapshot.contract!!.bid)
+        assertEquals(listOf("Anna", "Magic Mike", "Saach Kadder", "Berry"),
+            snapshot.gameState!!.players.sortedBy { it.index }.map { it.name })
         assertTrue(snapshot.biddingHistory.any { it.declaredType == "SCHWARZ_WENZ" })
         while (snapshot.phase != "finished") {
             snapshot.validCards.firstOrNull()?.let { card ->
@@ -87,5 +90,10 @@ class TrainedBiddingTest {
         } finally {
             file.delete()
         }
+    }
+
+    @Test fun `AI names follow the fixed seat order`() {
+        assertEquals(listOf("Wolfgang", "Magic Mike", "Saach Kadder", "Berry"),
+            PlayerIndex.entries.map(::aiName))
     }
 }

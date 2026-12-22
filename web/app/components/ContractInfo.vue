@@ -2,13 +2,13 @@
   <section class="contract-info" aria-label="Aktuelles Spiel">
     <div class="contract-heading">
       <div>
-        <span class="section-eyebrow">{{ contract.declarerIndex === null ? 'Alle haben gepasst' : `Angesagt von ${playerNames[contract.declarerIndex] || `KI ${contract.declarerIndex + 1}`}` }}</span>
+        <span class="section-eyebrow">{{ contract.declarerIndex === null ? 'Alle haben gepasst' : `Angesagt von ${playerNames[contract.declarerIndex] || aiName(contract.declarerIndex)}` }}</span>
         <h3>{{ contract.label }}</h3>
       </div>
       <span class="contract-stake">{{ contract.requirement === 'PFLICHT' ? '' : 'ab ' }}{{ contract.minimumPoints }} <small>Matchpunkte</small></span>
     </div>
     <div v-if="contract.counters.length" class="counter-history">
-      <span v-for="counter in contract.counters" :key="counter.counter">{{ counter.counter === 'RE' ? 'Re' : 'Kontra' }} · {{ playerNames[counter.playerIndex] || `KI ${counter.playerIndex + 1}` }}</span>
+      <span v-for="counter in contract.counters" :key="counter.counter">{{ counter.counter === 'RE' ? 'Re' : 'Kontra' }} · {{ playerNames[counter.playerIndex] || aiName(counter.playerIndex) }}</span>
       <strong>×{{ contract.multiplier }}</strong>
     </div>
     <div v-if="legalCounters.length" class="counter-actions">
@@ -28,6 +28,7 @@
 <script setup lang="ts">
 import type { ContractDto } from '~/composables/useGameSocket'
 import { contractTarget } from '~/utils/contracts'
+import { aiName } from '~/utils/players'
 defineProps<{
   contract: ContractDto
   playerNames: Readonly<Record<number, string>>
