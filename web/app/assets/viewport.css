@@ -1,0 +1,181 @@
+/* The room is an application viewport, not a document with a table in it.
+   Extra information scrolls inside native modal dialogs, never below the hand. */
+body:has(.game-shell) { overflow: hidden; }
+.game-shell,
+.game-shell.room-page-at-table {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  margin: 0;
+  padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 6px;
+  overflow: hidden;
+  --hand-card-w: clamp(50px, min(18vw, calc(19dvh / 1.45)), 134px);
+}
+.game-shell .room-toolbar { flex-wrap: nowrap; gap: 6px; min-height: 44px; margin: 0; padding: 0 0 4px; }
+.game-shell .room-identity { width: auto; min-width: 0; margin: 0 auto 0 0; gap: 12px; }
+.game-shell .room-wordmark { font-size: 1.35rem; white-space: nowrap; }
+.game-shell .room-wordmark > span { display: none; }
+.game-shell .room-code-badge { border: 0; padding: 0; font-size: .8rem; white-space: nowrap; }
+.game-shell .room-toolbar .btn { min-height: 44px; padding: 6px 12px; font-size: .9rem; }
+.room-notices { position: absolute; z-index: 20; top: 58px; left: 50%; width: min(94%, 600px); transform: translateX(-50%); pointer-events: none; }
+.room-notices > * { pointer-events: auto; }
+.room-notices .error-message, .room-notices .reconnecting-banner { margin: 0; padding: 8px; }
+.game-shell .lobby { min-height: 0; overflow-y: auto; padding: 12px 0; gap: 10px; }
+.game-shell .match-summary { grid-row: 2; min-height: 0; max-height: 100%; overflow-y: auto; margin: 0 auto; width: min(100%, 800px); }
+
+.game-shell .playing-layout {
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 34px 46px minmax(0, 1fr) 56px auto;
+  grid-template-areas: 'score' 'contract' 'table' 'status' 'hand';
+}
+.game-shell .playing-layout:has(.table-bidding) { grid-template-rows: 34px 46px minmax(0, 1fr) 0 auto; }
+.game-shell .table-game-header { grid-area: score; min-width: 0; padding: 0 6px; gap: 6px; }
+.game-shell .table-game-header > div { gap: 8px; min-width: 0; }
+.game-shell .table-game-header .game-type-badge { font-size: .85rem; padding: 4px 8px; }
+.game-shell .trick-number, .game-shell .compact-match-score { font-size: .8rem; white-space: nowrap; }
+.game-shell .compact-match-score strong { font-size: 1rem; }
+.game-shell .contract-info { grid-area: contract; min-width: 0; height: 46px; margin: 0; padding: 0 6px; gap: 8px; flex-wrap: nowrap; }
+.game-shell .contract-heading { gap: 8px; }
+.game-shell .contract-heading > div { min-width: 0; }
+.game-shell .contract-heading h3 { font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.game-shell .contract-heading .section-eyebrow { font-size: .65rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.game-shell .contract-stake { font-size: .95rem; }
+.game-shell .contract-stake small { font-size: .6rem; }
+.game-shell .counter-history { flex-wrap: nowrap; gap: 4px; margin: 0; font-size: .75rem; }
+.game-shell .counter-actions .btn { min-height: 44px; padding: 6px 8px; font-size: .85rem; white-space: nowrap; }
+.contract-details { border: 0; background: none; color: #d7ddc6; min-height: 44px; padding: 6px; font-size: .8rem; cursor: pointer; }
+
+.game-shell .game-table {
+  grid-area: table;
+  min-height: 0;
+  height: 100%;
+  width: 100%;
+  padding: 4px 12px;
+  margin: 0;
+  grid-template-columns: minmax(68px, 1fr) minmax(120px, 3fr) minmax(68px, 1fr);
+  grid-template-rows: minmax(54px, .3fr) minmax(0, 1fr) minmax(46px, .25fr);
+  container-type: size;
+}
+.game-shell .table-felt { inset: clamp(16px, 8cqh, 52px) 10px; border-width: clamp(4px, 1.5cqh, 9px); }
+.game-shell .table-inlay { inset: clamp(5px, 2cqh, 14px); }
+.game-shell .table-seat { width: clamp(68px, 14cqw, 220px); gap: clamp(1px, .6cqh, 4px); }
+.game-shell .seat-avatar, .game-shell .seat-self .seat-avatar { width: clamp(22px, 6cqh, 48px); height: clamp(22px, 6cqh, 48px); font-size: clamp(.6rem, 2cqh, 1rem); }
+.game-shell .table-player-name { font-size: clamp(.75rem, 3cqh, 1.25rem); }
+.game-shell .table-player-role, .game-shell .seat-score { font-size: clamp(.6rem, 2cqh, .9rem); }
+.game-shell .seat-card-count { font-size: .65rem; right: 0; top: 16px; }
+.game-shell .seat-turn-label, .game-shell .seat-next-label, .game-shell .seat-turn-placeholder { font-size: clamp(.6rem, 2cqh, .85rem); min-height: 14px; }
+.game-shell .seat-bids { max-height: clamp(24px, 12cqh, 78px); gap: 2px; }
+.game-shell .seat-bids li { font-size: clamp(.6rem, 2.2cqh, .95rem); padding: 2px 5px; }
+.game-shell .seat-bids small, .game-shell .seat-bid-open { font-size: clamp(.55rem, 1.8cqh, .8rem); }
+.game-shell .table-center { min-height: 0; --card-w: clamp(38px, min(13cqw, 20cqh), 120px); --card-h: calc(var(--card-w) * 1.45); }
+.game-shell .card-from-north { --rest-y: calc(var(--card-h) * -.22); }
+.game-shell .card-from-south { --rest-y: calc(var(--card-h) * .22); }
+.game-shell .card-from-west { --rest-x: calc(var(--card-w) * -.4); }
+.game-shell .card-from-east { --rest-x: calc(var(--card-w) * .4); }
+.game-shell .auction-center { min-height: 0; gap: clamp(2px, 1cqh, 8px); padding: 0 4px; }
+.game-shell .auction-center h2 { font-size: clamp(.6rem, 1.8cqh, .9rem); }
+.game-shell .auction-center > strong { font-size: clamp(.9rem, 4cqh, 2rem); }
+.game-shell .auction-last { font-size: clamp(.65rem, 2.4cqh, 1rem); min-height: 2.3em; }
+.game-shell .auction-next { font-size: clamp(.65rem, 2.3cqh, 1rem); }
+.game-shell .auction-next span { font-size: .8em; }
+.game-shell .table-opening { gap: 4px; }
+.game-shell .table-opening strong { font-size: clamp(.85rem, 3.5cqh, 1.75rem); }
+.game-shell .table-opening > span { font-size: .75rem; }
+
+.game-shell .turn-guide { grid-area: status; height: 56px; min-height: 0; padding: 3px 6px; flex-wrap: nowrap; gap: 8px; overflow: hidden; }
+.game-shell .guide-copy { height: 100%; min-height: 0; grid-template-rows: minmax(0, 1fr) 1.15em; font-size: .9rem; }
+.game-shell .guide-copy h2 { font-size: .9rem; line-height: 1.2; scrollbar-width: none; }
+.game-shell .guide-copy h2::-webkit-scrollbar { display: none; }
+.game-shell .guide-copy > span { font-size: .8rem; line-height: 1.2; }
+.game-shell .turn-guide .hint-btn { min-height: 44px; padding: 6px 10px; margin: 0; }
+.game-shell .turn-clock { margin: 0; font-size: .8rem; }
+.game-shell .player-area { grid-area: hand; min-width: 0; min-height: 0; padding: 4px 0 0; }
+.game-shell .hand-dock { --card-w: var(--hand-card-w); --card-h: calc(var(--card-w) * 1.45); --hand-overlap: calc(var(--card-w) * -.23); max-width: 980px; width: 100%; padding: 0 8px; margin: 0 auto; }
+.game-shell .hand-dock-label { height: 18px; padding: 0; font-size: .7rem; }
+.game-shell .hand-dock .hand { height: calc(var(--card-h) + 16px); padding: 8px 0; }
+.game-shell .playing-card .corner-value { font-size: clamp(.85rem, 2.3dvh, 1.4rem); }
+.game-shell .playing-card .portrait-rank, .game-shell .playing-card .card-value-name { font-size: clamp(.38rem, 1dvh, .65rem); }
+.game-shell .playing-card .portrait-suit { width: clamp(12px, 2.4dvh, 24px); height: clamp(12px, 2.4dvh, 24px); }
+.game-shell .bid-controls { max-width: 800px; width: 100%; margin: 0 auto; }
+.game-shell .bid-primary-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.game-shell .bid-option, .game-shell .bid-pass-button { min-height: 44px; padding: 6px 8px; }
+.game-shell .bid-option > strong { font-size: 1rem; }
+.game-shell .bid-option .bid-value { font-size: .75rem; }
+.advanced-bids { display: block; width: 100%; min-height: 44px; margin: 0; padding: 6px; border: 0; background: none; color: #d1d9c5; font-size: .85rem; cursor: pointer; }
+
+/* A native dialog provides focus trapping, Escape, backdrop and focus restoration. */
+.game-dialog { position: fixed; width: min(720px, calc(100vw - 24px)); max-width: none; max-height: calc(100dvh - 24px); margin: auto; padding: 0; border: 1px solid #bca064; border-radius: 14px; background: #173a2d; color: #f0e6d3; box-shadow: 0 16px 70px #0008; }
+.game-dialog::backdrop { background: #071d17c9; }
+.game-dialog-frame { display: grid; grid-template-rows: auto minmax(0, 1fr); max-height: calc(100dvh - 28px); }
+.game-dialog-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid #aeb99544; }
+.game-dialog-header h2 { min-width: 0; font-size: 1.1rem; line-height: 1.4; overflow-wrap: anywhere; }
+.game-dialog-header .btn { min-height: 44px; padding: 6px 10px; font-size: .85rem; }
+.game-dialog-body { min-height: 0; padding: 16px; overflow-y: auto; overscroll-behavior: contain; line-height: 1.6; }
+.game-dialog .rules-guide, .game-dialog .play-help { width: 100%; max-width: none; margin: 0; padding: 0; font-size: 1rem; }
+.game-dialog .rules-content p, .game-dialog .contract-target, .game-dialog .contract-footnote { font-size: 1rem; }
+.game-dialog .host-settings { display: flex; flex-direction: column; gap: 12px; }
+.game-dialog .room-menu { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+.game-dialog .bid-options { gap: 10px; }
+.game-dialog .bid-option { flex-wrap: wrap; min-height: 90px; padding: 12px; }
+.game-dialog .bid-option-description { display: block; width: 100%; font-size: .85rem; color: #354535; }
+.game-dialog .trick-review { margin: 16px 0 0; }
+.game-dialog .review-cards { --card-w: clamp(48px, 13vw, 90px); --card-h: calc(var(--card-w) * 1.45); }
+
+@container (height < 330px) {
+  .game-shell .seat-avatar, .game-shell .seat-self .seat-avatar, .game-shell .seat-card-count { display: none; }
+  .game-shell .seat-turn-placeholder, .game-shell .seat-bid-open { display: none; }
+  .game-shell .seat-bids { max-height: 24px; }
+  .game-shell .table-player-name { font-size: .8rem; }
+}
+@media (min-width: 1100px) {
+  .game-shell { padding: 12px 20px; }
+  .game-shell .player-area-bidding { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 20px; align-items: center; }
+  .game-shell .player-area-bidding .bid-primary-actions { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+  .game-shell .room-identity { gap: 6px; }
+  .game-shell .room-wordmark { font-size: 1rem; }
+  .game-shell .room-code-badge { font-size: .6rem; }
+  .game-shell .room-toolbar { gap: 4px; }
+  .game-shell .room-toolbar .btn { padding: 4px 7px; font-size: .75rem; }
+  .game-shell .table-game-header { padding: 0; }
+  .game-shell .table-game-header .game-type-badge, .game-shell .trick-number, .game-shell .compact-match-score { font-size: .65rem; }
+  .game-shell .compact-match-score { gap: 4px; }
+  .game-shell .compact-match-score strong { font-size: .75rem; }
+  .game-shell .contract-info { padding: 0; gap: 4px; }
+  .game-shell .contract-heading h3 { font-size: .85rem; }
+  .game-shell .contract-heading .section-eyebrow { font-size: .55rem; }
+  .game-shell .contract-stake { font-size: .8rem; }
+  .game-shell .counter-history > span { display: none; }
+  .game-shell .contract-details { font-size: .7rem; }
+  .game-shell .counter-actions .btn { padding: 4px 6px; font-size: .75rem; }
+  .game-shell .game-table { padding: 4px 0; }
+  .game-shell .table-felt { inset-inline: 5px; }
+  .game-shell .bid-option { padding: 6px; }
+  .game-shell .bid-option .bid-value { font-size: .65rem; }
+  .game-shell .advanced-bids { font-size: .75rem; }
+}
+/* A landscape phone has room beside the table, not below it. */
+@media (max-height: 500px) and (min-width: 600px) {
+  .game-shell .playing-layout { grid-template-columns: minmax(0, 1fr) minmax(260px, .65fr); grid-template-rows: 30px 42px minmax(0, 1fr) 48px; grid-template-areas: 'score score' 'contract contract' 'table hand' 'status hand'; column-gap: 10px; }
+  .game-shell .playing-layout:has(.table-bidding) { grid-template-rows: 30px 42px minmax(0, 1fr) 0; }
+  .game-shell .player-area, .game-shell .player-area-bidding { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 0; }
+  .game-shell .bid-primary-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .game-shell .player-area-bidding .bid-primary-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .game-shell .turn-guide { height: 48px; }
+  .game-shell .guide-copy h2 { font-size: .8rem; }
+  .game-shell .guide-copy > span { font-size: .7rem; }
+}

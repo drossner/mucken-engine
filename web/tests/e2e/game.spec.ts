@@ -26,6 +26,7 @@ test('invite links, remembered names, refresh and keyboard seat selection', asyn
     await joiner.getByRole('button', { name: 'Beitreten', exact: true }).click()
     await expect(joiner).toHaveURL(url)
     await expect(joiner.getByText('Warte auf Host...', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Menü', exact: true }).click()
     await page.getByRole('button', { name: 'Einladung kopieren' }).click()
     await expect(page.getByRole('status')).toContainText(/Einladungslink/)
     await page.getByRole('button', { name: 'Raum verlassen', exact: true }).click()
@@ -48,8 +49,10 @@ test('four browsers complete a game with reconnects, hints settings and trick re
       return guest
     }))
     const pages = [page, ...guests]
+    await page.getByRole('button', { name: 'Spieleinstellungen', exact: true }).click()
     await page.getByLabel('Spieltempo').selectOption('fast')
     await expect(page.getByLabel('Spieltempo')).toBeEnabled()
+    await page.getByRole('dialog', { name: 'Spieleinstellungen', exact: true }).getByRole('button', { name: 'Schließen' }).click()
     await page.getByRole('button', { name: 'Spiel starten', exact: true }).click()
     let restoredBid = false
     let restoredPlay = false
@@ -101,6 +104,7 @@ test('four browsers complete a game with reconnects, hints settings and trick re
             await invalid.first().focus()
             await p.keyboard.press('Enter')
             await expect(p.getByRole('status').last()).toContainText(/bedienen/)
+            await p.keyboard.press('Escape')
           }
           await p.locator('.hand button.playable').first().focus()
           await p.keyboard.press('Enter')
@@ -112,10 +116,11 @@ test('four browsers complete a game with reconnects, hints settings and trick re
     }
     await expect(page.getByRole('heading', { name: 'Spiel vorbei!' })).toBeVisible()
     expect(restoredBid && restoredPlay).toBe(true)
-    await page.getByText(/Letzter Stich ·/).click()
+    await page.getByRole('button', { name: 'Verlauf', exact: true }).click()
     await expect(page.locator('.review-cards .playing-card')).toHaveCount(4)
     await expect(page.locator('.trick-review')).toContainText(/Augen für Team/)
-    await page.getByText('So geht Mucken · Regeln & Trumpfreihenfolge').click()
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Regeln', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Bedienen', exact: true })).toBeVisible()
   } finally { await Promise.all(contexts.map(c => c.close())) }
 })

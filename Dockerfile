@@ -19,12 +19,17 @@ RUN gradle -PfrontendDist=frontend-dist shadowJar --no-daemon
 
 # Stage 3: Runtime
 FROM eclipse-temurin:21-jre-alpine
+RUN addgroup -S -g 10001 mucken \
+    && adduser -S -D -H -u 10001 -G mucken mucken
 WORKDIR /app
 COPY --from=backend /app/build/libs/*-all.jar app.jar
 COPY --from=backend /app/models/ models/
+# Runtime files stay root-owned and read-only to the application user.
+RUN chmod -R a=rX /app
 EXPOSE 8080
 ENV PORT=8080
 ENV MODEL_PATH_MUCK=models/rl_muck_model.bin
 ENV MODEL_PATH_WENZ=models/rl_wenz_model.bin
 ENV MODEL_PATH_BIDDING=models/bidding_v2.bin
+USER 10001:10001
 CMD ["java", "-jar", "app.jar"]

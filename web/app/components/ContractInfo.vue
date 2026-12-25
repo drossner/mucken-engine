@@ -8,7 +8,7 @@
       <span class="contract-stake">{{ contract.requirement === 'PFLICHT' ? '' : 'ab ' }}{{ contract.minimumPoints }} <small>Matchpunkte</small></span>
     </div>
     <div v-if="contract.counters.length" class="counter-history">
-      <span v-for="counter in contract.counters" :key="counter.counter">{{ counter.counter === 'RE' ? 'Re' : 'Kontra' }} · {{ playerNames[counter.playerIndex] || aiName(counter.playerIndex) }}</span>
+      <span v-for="counter in contract.counters" :key="counter.counter" :title="`${counter.counter}: ${playerNames[counter.playerIndex] || aiName(counter.playerIndex)}`">{{ counter.counter === 'RE' ? 'Re' : 'Kontra' }}</span>
       <strong>×{{ contract.multiplier }}</strong>
     </div>
     <div v-if="legalCounters.length" class="counter-actions">
@@ -16,12 +16,13 @@
         {{ counter === 'RE' ? 'Re' : 'Kontra' }} ×2
       </button>
     </div>
-    <details class="contract-details">
-      <summary>Ziel &amp; Wertung</summary>
+    <button type="button" class="contract-details" aria-label="Ziel & Wertung" @click="detailsOpen = true">Details</button>
+    <GameDialog v-model:open="detailsOpen" title="Ziel & Wertung">
       <p class="contract-target">{{ contractTarget(contract) }}</p>
+      <p v-for="counter in contract.counters" :key="counter.counter">{{ counter.counter === 'RE' ? 'Re' : 'Kontra' }} · {{ playerNames[counter.playerIndex] || aiName(counter.playerIndex) }}</p>
       <p v-if="contract.requirement === 'PFLICHT'" class="contract-footnote">Fester Wert: 1 Punkt. Kein Kontra.</p>
       <p v-else class="contract-footnote">Kontra/Re nur vor deiner ersten Karte. Erreichte Boni kommen vor der Verdopplung dazu.</p>
-    </details>
+    </GameDialog>
   </section>
 </template>
 
@@ -36,4 +37,5 @@ defineProps<{
   busy: boolean
 }>()
 defineEmits<{ counter: [counter: string] }>()
+const detailsOpen = ref(false)
 </script>

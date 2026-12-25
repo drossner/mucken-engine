@@ -1,6 +1,6 @@
 <template>
-  <details class="rules-guide panel">
-    <summary>So geht Mucken · Regeln &amp; Trumpfreihenfolge</summary>
+  <component :is="embedded ? 'section' : 'details'" class="rules-guide" :class="{ panel: !embedded }">
+    <summary v-if="!embedded">So geht Mucken · Regeln &amp; Trumpfreihenfolge</summary>
     <div class="rules-content">
       <p>Vier Plätze, zwei Teams: Platz 1 &amp; 3 gegen Platz 2 &amp; 4. Jeder erhält sechs Karten.
         Wer nicht mit Menschen besetzt ist, wird von der KI gespielt.</p>
@@ -55,5 +55,9 @@
         Mit „Raum verlassen“ gibst du den Platz auf. Karten und Plätze lassen sich mit Tab,
         Enter und Leertaste bedienen. Gold markiert erlaubte Karten.</p>
     </div>
-  </details>
+  </component>
 </template>
+
+<script setup lang="ts">
+defineProps<{ embedded?: boolean }>()
+</script>

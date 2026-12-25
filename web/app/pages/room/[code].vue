@@ -1,23 +1,22 @@
 <template>
-  <div class="container room-page" :class="{ 'room-page-at-table': phase === 'bidding' || phase === 'playing' }">
+  <div class="container room-page game-shell" :class="{ 'room-page-at-table': phase === 'bidding' || phase === 'playing' }">
     <nav class="room-toolbar" aria-label="Raumaktionen">
       <div class="room-identity">
         <span class="room-wordmark">Mucken<span>AM SPIELTISCH</span></span>
         <span class="room-code-badge">Raum {{ roomCode || route.params.code }}</span>
       </div>
-      <button class="btn btn-secondary btn-sm" @click="shareRoom">Einladung kopieren</button>
-      <button class="btn btn-secondary btn-sm" @click="goHome">Raum verlassen</button>
+      <button class="btn btn-secondary btn-sm" @click="rulesOpen = true">Regeln</button>
+      <button class="btn btn-secondary btn-sm" @click="historyOpen = true">Verlauf</button>
+      <button class="btn btn-secondary btn-sm" @click="menuOpen = true">Menü</button>
     </nav>
-    <p v-if="shareMessage" role="status" class="help-text">{{ shareMessage }}</p>
-    <label v-if="shareFallback" class="share-fallback">Einladungslink
-      <input class="input" :value="shareFallback" readonly @focus="($event.target as HTMLInputElement).select()" />
-    </label>
+    <div class="room-notices">
     <div v-if="isReconnecting" class="reconnecting-banner" role="status">
       Verbindung unterbrochen — versuche erneut zu verbinden...
     </div>
     <div v-if="error" role="alert" class="error-message">
       {{ error }}
       <button v-if="!connected && !isReconnecting && savedRoom()" class="btn btn-secondary btn-sm" @click="retryReconnect">Erneut verbinden</button>
+    </div>
     </div>
 
     <div v-if="phase === 'lobby'" class="lobby">
@@ -50,31 +49,7 @@
           <span v-else class="seat-empty">{{ aiName(seat.index) }} · KI<br /><small>Frei — hier Platz nehmen</small></span>
         </button>
       </div>
-      <div v-if="isHost" class="host-settings">
-        <div class="setting-row">
-          <span>Tipps erlaubt:</span>
-          <button class="btn btn-sm" :disabled="busy" :class="hintsAllowed ? 'btn-primary' : 'btn-secondary'" @click="setHintsAllowed(!hintsAllowed)">{{ hintsAllowed ? 'Ja' : 'Nein' }}</button>
-        </div>
-        <div v-for="seat in emptySeatIndices" :key="seat" class="setting-row">
-          <span>{{ aiName(seat) }} · Platz {{ seat + 1 }}:</span>
-          <button class="btn btn-sm" :disabled="busy" :class="seatAI[seat] ? 'btn-primary' : 'btn-secondary'" @click="setSeatAI(seat, !seatAI[seat])">{{ seatAI[seat] ? 'Schlau' : 'Zufällig' }}</button>
-        </div>
-        <label class="setting-row">Zugzeit
-          <select class="input" :value="turnSeconds" :disabled="busy" @change="setRoomSettings(Number(($event.target as HTMLSelectElement).value), pace)">
-            <option :value="0">Ohne Limit</option>
-            <option :value="15">15 Sekunden</option>
-            <option :value="30">30 Sekunden</option>
-            <option :value="60">60 Sekunden</option>
-          </select>
-        </label>
-        <label class="setting-row">Spieltempo
-          <select class="input" :value="pace" :disabled="busy" @change="setRoomSettings(turnSeconds, ($event.target as HTMLSelectElement).value)">
-            <option value="fast">Schnell</option>
-            <option value="normal">Normal</option>
-            <option value="relaxed">Gemütlich</option>
-          </select>
-        </label>
-      </div>
+      <button v-if="isHost" class="btn btn-secondary" @click="settingsOpen = true">Spieleinstellungen</button>
       <button v-if="isHost" class="btn btn-primary" :disabled="busy" @click="startGame">Spiel starten</button>
       <p v-else class="waiting-text">Warte auf Host...</p>
     </div>
@@ -128,7 +103,7 @@
           <span>{{ guidance.kind === 'won' ? guidance.message.split('.')[0] : '' }}</span>
         </div>
         <span v-if="remaining !== null" class="turn-clock" :class="{ 'clock-urgent': remaining <= 5 }" aria-label="Verbleibende Zugzeit">{{ remaining }} s</span>
-        <button v-if="hintsAllowed" class="btn btn-secondary hint-btn" :class="{ 'hint-btn-idle': !isMyTurn }" :disabled="busy || !aiAvailable || !isMyTurn" @click="requestHint">Tipp</button>
+        <button v-if="hintsAllowed" class="btn btn-secondary hint-btn" :class="{ 'hint-btn-idle': !isMyTurn }" :disabled="busy || !aiAvailable || !isMyTurn" @click="showHint">Tipp</button>
       </section>
 
       <div class="player-area" :class="{ 'player-area-bidding': isAuction }">
@@ -146,20 +121,11 @@
           :lead-card="gameState?.board[0]?.card"
           :game-type="gameState?.gameType || 'MUCK'"
           @play-card="playCard"
-          @explain="cardFeedback = $event"
+          @explain="showCardFeedback"
         />
       </div>
       <BiddingPanel v-if="isAuction" :is-my-turn="isBiddingTurn" :valid-bids="biddingValidBids" :busy="busy" @bid="declareBid" />
       </div>
-      <p v-if="!isAuction && (cardFeedback || (hintExplanation && hintsAllowed))" class="action-feedback" role="status">{{ cardFeedback || hintExplanation }}</p>
-      <details v-if="!isAuction" class="play-help">
-        <summary>Ansagen &amp; Spielhilfe</summary>
-        <ol v-if="biddingHistory.length" class="auction-log" aria-label="Bisherige Ansagen">
-          <li v-for="(call, index) in biddingHistory" :key="index">R{{ call.round || 1 }} · {{ seatName(call.playerIndex) }}: <strong>{{ bidLabel(call.declaredType) }}</strong></li>
-        </ol>
-        <p>{{ guidance.message }}</p>
-        <p v-if="hintsAllowed && !aiAvailable">Kein KI-Modell geladen — Tipps sind nicht verfügbar.</p>
-      </details>
     </section>
 
     <MatchSummary
@@ -175,18 +141,68 @@
     />
     </Transition>
 
-    <div v-else class="lobby" style="padding-top: 5rem;">
+    <div v-else class="lobby">
       <p>{{ error && !connected ? 'Die Verbindung ist nicht verfügbar.' : 'Verbindung wird hergestellt…' }}</p>
       <NuxtLink v-if="error && !savedRoom()" class="btn btn-primary" :to="`/?room=${route.params.code}`">Erneut beitreten</NuxtLink>
     </div>
-    <details v-if="lastTrickWon" class="trick-review panel">
-      <summary>Letzter Stich · {{ lastTrickWon.winnerName }} gewinnt</summary>
-      <p>{{ lastTrickWon.explanation }}</p>
-      <div class="review-cards">
-        <PlayingCard v-for="card in lastTrickWon.cards" :key="card.color + card.value" :card="card" />
+
+    <GameDialog v-model:open="rulesOpen" title="Mucken · Regeln & Trumpfreihenfolge">
+      <RulesGuide embedded />
+    </GameDialog>
+    <GameDialog v-model:open="historyOpen" title="Verlauf & Spielhilfe">
+      <section class="play-help">
+        <h3>Ansagen</h3>
+        <ol v-if="biddingHistory.length" class="auction-log" aria-label="Bisherige Ansagen">
+          <li v-for="(call, index) in biddingHistory" :key="index">R{{ call.round || 1 }} · {{ seatName(call.playerIndex) }}: <strong>{{ bidLabel(call.declaredType) }}</strong></li>
+        </ol>
+        <p v-else>Noch keine Ansagen.</p>
+        <p>{{ guidance.message }}</p>
+        <p v-if="hintsAllowed && !aiAvailable">Kein KI-Modell geladen — Tipps sind nicht verfügbar.</p>
+      </section>
+      <section v-if="lastTrickWon" class="trick-review">
+        <h3>Letzter Stich · {{ lastTrickWon.winnerName }} gewinnt</h3>
+        <p>{{ lastTrickWon.explanation }}</p>
+        <div class="review-cards">
+          <PlayingCard v-for="card in lastTrickWon.cards" :key="card.color + card.value" :card="card" />
+        </div>
+      </section>
+    </GameDialog>
+    <GameDialog v-model:open="menuOpen" title="Tischmenü">
+      <div class="room-menu">
+        <button class="btn btn-secondary" @click="shareRoom">Einladung kopieren</button>
+        <button v-if="isHost" class="btn btn-secondary" :disabled="phase !== 'lobby' && phase !== 'finished'" @click="menuOpen = false; settingsOpen = true">Spieleinstellungen</button>
+        <button class="btn btn-secondary" @click="goHome">Raum verlassen</button>
       </div>
-    </details>
-    <RulesGuide />
+      <p v-if="shareMessage" role="status" class="help-text">{{ shareMessage }}</p>
+      <label v-if="shareFallback" class="share-fallback">Einladungslink
+        <input class="input" :value="shareFallback" readonly @focus="($event.target as HTMLInputElement).select()" />
+      </label>
+    </GameDialog>
+    <GameDialog v-model:open="settingsOpen" title="Spieleinstellungen">
+      <div v-if="isHost" class="host-settings">
+        <div class="setting-row">
+          <span>Tipps erlaubt:</span>
+          <button class="btn btn-sm" :disabled="busy || !canConfigure" :class="hintsAllowed ? 'btn-primary' : 'btn-secondary'" @click="setHintsAllowed(!hintsAllowed)">{{ hintsAllowed ? 'Ja' : 'Nein' }}</button>
+        </div>
+        <div v-for="seat in emptySeatIndices" :key="seat" class="setting-row">
+          <span>{{ aiName(seat) }} · Platz {{ seat + 1 }}:</span>
+          <button class="btn btn-sm" :disabled="busy || !canConfigure" :class="seatAI[seat] ? 'btn-primary' : 'btn-secondary'" @click="setSeatAI(seat, !seatAI[seat])">{{ seatAI[seat] ? 'Schlau' : 'Zufällig' }}</button>
+        </div>
+        <label class="setting-row">Zugzeit
+          <select class="input" :value="turnSeconds" :disabled="busy || !canConfigure" @change="setRoomSettings(Number(($event.target as HTMLSelectElement).value), pace)">
+            <option :value="0">Ohne Limit</option><option :value="15">15 Sekunden</option><option :value="30">30 Sekunden</option><option :value="60">60 Sekunden</option>
+          </select>
+        </label>
+        <label class="setting-row">Spieltempo
+          <select class="input" :value="pace" :disabled="busy || !canConfigure" @change="setRoomSettings(turnSeconds, ($event.target as HTMLSelectElement).value)">
+            <option value="fast">Schnell</option><option value="normal">Normal</option><option value="relaxed">Gemütlich</option>
+          </select>
+        </label>
+      </div>
+    </GameDialog>
+    <GameDialog v-model:open="feedbackOpen" title="Spielhinweis">
+      <p class="action-feedback" role="status">{{ cardFeedback || hintExplanation }}</p>
+    </GameDialog>
   </div>
 </template>
 
@@ -213,6 +229,12 @@ const {
 const router = useRouter()
 const route = useRoute()
 const busy = computed(() => !connected.value || connecting.value || isReconnecting.value || !!pendingAction.value)
+const rulesOpen = ref(false)
+const historyOpen = ref(false)
+const menuOpen = ref(false)
+const settingsOpen = ref(false)
+const feedbackOpen = ref(false)
+const canConfigure = computed(() => phase.value === 'lobby' || phase.value === 'finished')
 const shareMessage = ref('')
 const shareFallback = ref('')
 const cardFeedback = ref('')
@@ -265,6 +287,17 @@ const guidance = computed(() => {
   return { kind: 'waiting', title: `${activePlayerName.value} ist am Zug`, message: 'Lehn dich kurz zurück. Gleich geht’s weiter.' }
 })
 watch(() => [gameState.value?.board, gameState.value?.hand, isMyTurn.value, phase.value], () => { cardFeedback.value = '' })
+watch(() => cardFeedback.value || (hintsAllowed.value ? hintExplanation.value : ''), message => {
+  feedbackOpen.value = !!message
+})
+function showCardFeedback(message: string) {
+  cardFeedback.value = message
+  feedbackOpen.value = true
+}
+function showHint() {
+  requestHint()
+  if (hintExplanation.value) feedbackOpen.value = true
+}
 
 async function shareRoom() {
   const url = `${window.location.origin}/room/${roomCode.value || route.params.code}`

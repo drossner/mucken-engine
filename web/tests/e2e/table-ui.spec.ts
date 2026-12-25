@@ -218,7 +218,7 @@ test('higher bids and Kontra show the announced requirement and doubled stake', 
   await enterRoom(page)
   await page.getByRole('button', { name: 'Spiel starten', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Muck', exact: true })).toBeEnabled()
-  await page.getByText('Schneider oder Schwarz ansagen', { exact: true }).click()
+  await page.getByRole('button', { name: 'Schneider oder Schwarz ansagen', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Schneider Muck', exact: true })).toBeEnabled()
   room.push({
     auctionRound: 2,
@@ -226,9 +226,10 @@ test('higher bids and Kontra show the announced requirement and doubled stake', 
     validBids: ['PASS', 'SCHNEIDER_WENZ', 'SCHWARZ_MUCK', 'SCHWARZ_WENZ'],
     legalCounters: ['KONTRA']
   })
+  await expect(page.getByRole('button', { name: 'Schneider Wenz', exact: true })).toBeEnabled()
+  await page.getByRole('dialog', { name: 'Schneider oder Schwarz ansagen', exact: true }).getByRole('button', { name: 'Schließen' }).click()
   await expect(page.getByRole('button', { name: 'Muck', exact: true })).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Wenz!', exact: true })).toBeDisabled()
-  await expect(page.getByRole('button', { name: 'Schneider Wenz', exact: true })).toBeEnabled()
   await expect(page.locator('.contract-target')).toContainText('Team D')
   await page.getByRole('button', { name: 'Kontra', exact: true }).click()
   await expect(page.locator('.contract-stake')).toContainText('8')
